@@ -43,6 +43,16 @@ CFLAGS   := $(ARCH) -ffreestanding -fno-builtin -fPIC -ffunction-sections \
             -fdata-sections -O2 -fno-strict-aliasing -Wall -Wno-unused-parameter \
             -I$(TOPDIR)/src -I$(TOPDIR)/port
 
+# EMULATOR=1: a host that runs this image against a firmware living outside
+# the G1's SDRAM window (PrimeShim's PC profile).  The ONLY thing that changes
+# is the LCD pointer check in port/nb_screen.c, which is a hardware assertion
+# and not an ABI one.
+ifeq ($(EMULATOR),1)
+EMULATOR_RAM_LO ?= 0x00001000u
+EMULATOR_RAM_HI ?= 0x7fffffffu
+CFLAGS   += -DNB_RAM_LO=$(EMULATOR_RAM_LO) -DNB_RAM_HI=$(EMULATOR_RAM_HI)
+endif
+
 # the font is generated (tools/gen_font.py) and is the only generated source
 FONT_C   := $(TOPDIR)/port/nbcode_font_data.c
 FONT_H   := $(TOPDIR)/port/nbcode_font_data.h
@@ -105,12 +115,19 @@ $(OBJ)/src $(OBJ)/port $(BUILD)/$(APPNAME) $(BUILD)/host:
 # ---------------------------------------------------------------------------
 # the font: regenerated from GNU Unifont, then compiled into the image
 # ---------------------------------------------------------------------------
+# The face comes from GNU Unifont, which is a system package on most boxes but
+# not on all of them.  UNIFONT_HEX points the generator at a copy instead:
+#
+#     make UNIFONT_HEX=/path/to/unifont-17.0.04.hex
+UNIFONT_HEX ?=
+FONT_ARGS   := $(if $(UNIFONT_HEX),--hex $(UNIFONT_HEX),)
+
 font:
-	@$(PYTHON) $(TOPDIR)/tools/gen_font.py
+	@$(PYTHON) $(TOPDIR)/tools/gen_font.py $(FONT_ARGS)
 	@echo "==> now rebuild: the face is compiled into nbCode.elf"
 
 $(FONT_C) $(FONT_H): $(TOPDIR)/tools/gen_font.py
-	@$(PYTHON) $(TOPDIR)/tools/gen_font.py
+	@$(PYTHON) $(TOPDIR)/tools/gen_font.py $(FONT_ARGS)
 
 # ---------------------------------------------------------------------------
 # deployment: a flat folder dropped into the calculator's C:\DATA\
