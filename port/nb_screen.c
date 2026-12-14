@@ -46,9 +46,21 @@ unsigned hp_svc_calloc(unsigned n, unsigned sz);
 void hp_svc_free(unsigned p);
 
 /* Where the firmware's framebuffer can plausibly live: the G1's SDRAM.  A
- * pointer outside this is not one of ours. */
+ * pointer outside this is not one of ours.
+ *
+ * ON THE CALCULATOR THIS IS THE WHOLE CHECK, and it must stay: the LCD block
+ * and its pixels both come from the firmware's own allocator, which hands out
+ * SDRAM.  A host that runs the firmware somewhere else -- PrimeShim's PC
+ * profile keeps the LCD block in its process heap -- is built with
+ * -DNB_RAM_LO=... -DNB_RAM_HI=..., which is what the Makefile's EMULATOR=1
+ * does.  The struct itself is the same either way (x_res@2, y_res@4,
+ * window1_bufferstart@16), so nothing else changes. */
+#ifndef NB_RAM_LO
 #define NB_RAM_LO	0x30000000u
+#endif
+#ifndef NB_RAM_HI
 #define NB_RAM_HI	0x32000000u
+#endif
 
 static nb_u32 *fb;			/* the firmware's pixels */
 static nb_u32 *shadow;			/* where nbCode actually draws */

@@ -1414,6 +1414,29 @@ def setting_path(appdir):
 APP_DIRS = ['C:\\DATA\\nbCode.hpappdir', 'C:\\DATA', '\\']
 
 
+def _plausible_dir(d):
+    """True when `d` could really be a device path.
+
+    W_GETCWD is the only way to ask the firmware where the application folder
+    is, and it is not implemented everywhere: a host that binds the call to a
+    stub leaves the launcher's buffer untouched, and what comes back is
+    uninitialised heap (PrimeShim answers with '\u0864\u40a0...').  Every
+    answer goes through here before it can become an fopen argument -- a junk
+    prefix costs the whole session, because nbCode.elf is then never found.
+    """
+    if not d or len(d) > 260:
+        return False
+    if len(d) < 3 or not d[0].isalpha() or d[1] != ':':
+        return False
+    for ch in d:
+        if ch in '\\/:' or ch in '_.':
+            continue
+        if ch.isdigit() or ('A' <= ch <= 'Z') or ('a' <= ch <= 'z'):
+            continue
+        return False
+    return True
+
+
 def find_app_dir(dbg=None):
     """The application folder as a DEVICE path, or APP_DIR as a last resort.
 
@@ -1424,6 +1447,10 @@ def find_app_dir(dbg=None):
     """
     if dbg is not None:
         d = fw_cwd(dbg)
+        if d and not _plausible_dir(d):
+            log('[probe] W_GETCWD answered %r, which is not a device path'
+                % (d,))
+            d = ''
         if d:
             for cand in (d.rstrip('\\'),
                          d.rstrip('\\') + '\\' + APP_DIR_NAME):
@@ -1994,6 +2021,35 @@ def decode_ring(raw):
     return [decode_bytes(line) for line in raw.split(b'\n')]
 
 
+def dump_ring(dbg, ring):
+    """Put the image's own log in the durable log when a session fails.
+
+    A session that ends with a non-zero status is exactly the case where the
+    console in front of the user says nothing useful: the image wrote its
+    reason into the ring and then left.  Those lines go to the FILE and not to
+    the console -- the last thing a failed session needs is a wall of text on
+    top of its own error -- and that file is the same one `log()` appends to
+    and the same one a bug report asks for.
+    """
+    if not ring:
+        return
+    try:
+        cnt = struct.unpack('<I', bytes(dbg.read_mem(ring + 8, 4)))[0]
+        n = min(cnt, RING_SIZE)
+        start = (cnt - n) % RING_SIZE
+        raw = bytes(dbg.read_mem(ring + 12 + start, n))
+        text = decode_ring(raw)
+    except Exception as e:
+        note('[ring] could not be read back: %s' % e)
+        return
+    lines = [ln for ln in text.splitlines() if ln.strip()]
+    if not lines:
+        return
+    note('[ring] the image log said:')
+    for line in lines:
+        log('[ring] %s' % line)
+
+
 def parse_rt_ret(dbg, ring, state):
     """the last "RT_RET:<n>" the image wrote, or None.
 
@@ -2394,6 +2450,7 @@ def run_file(path, ui=None, frames=0, max_insn=None, dbg=None):
                 force=verbose())
     else:
         note('[exit] status %d: the editor did not come back cleanly' % code)
+        dump_ring(dbg, ring)
     return code
 
 
