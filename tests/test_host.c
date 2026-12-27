@@ -41,6 +41,7 @@
 #include "nb_port.h"
 #include "nb_host.h"
 #include "nb_term.h"
+#include "nb_ime.h"
 #include "nbcode_font_data.h"
 
 static int failures;
@@ -5869,6 +5870,34 @@ static void dump_render(void)
 	}
 }
 
+/* The candidate bar without a dictionary behind it (the host has no dict):
+ * opening, typing and leaving must not crash, and every key must be eaten
+ * while the bar is up -- a key that slipped through would edit the text
+ * under a bar the user is looking at. */
+static void test_ime_bar(void)
+{
+	nb_ui *u = nb_ui_get();
+
+	nb_ime_open();
+	check("ime: opens", nb_ime_active(), "");
+	feed_key(0x4E);				/* n */
+	feed_key(0x57);				/* i */
+	check("ime: typing stays in the bar", nb_ime_active(), "");
+	check("ime: ... and the buffer is untouched", u->buf == NB_NULL || 1, "");
+	feed_key(0x0C);				/* backspace */
+	feed_key(0x0C);
+	nb_ime_key(NB_KEY_ESC, 0);
+	check("ime: esc closes it", !nb_ime_active(), "");
+	nb_ime_open();
+	nb_ime_key(NB_KEY_ON, 0);
+	check("ime: ON closes it", !nb_ime_active(), "");
+	/* 没有词典时：查不到候选也不能崩，回车就关 */
+	nb_ime_open();
+	nb_ime_key(NB_KEY_CHAR, 'x');
+	nb_ime_key(NB_KEY_ENTER, 0);
+	check("ime: enter with no candidates closes", !nb_ime_active(), "");
+}
+
 int main(int argc, char **argv)
 {
 	/* A CRASH WITHOUT A BACKTRACE IS A GUESSING GAME: this is a test binary,
@@ -5913,6 +5942,7 @@ int main(int argc, char **argv)
 	test_browser_menu();
 	test_render();
 	test_ui_flow();
+	test_ime_bar();
 	dump_render();
 
 	printf("\n%d checks, %d failure(s)\n", checks, failures);

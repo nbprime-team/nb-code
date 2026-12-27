@@ -14,6 +14,7 @@
 #include "nb_port.h"
 #include "nb_cfg.h"
 #include "nb_host.h"
+#include "nb_ime.h"
 
 /* ---------------------------------------------------------------------------
  * memory: the C heap
@@ -582,9 +583,22 @@ int nb_term_rt_run(const char *p, char *out, unsigned cap)
 /* ---- the IME runtime: no dictionary on the host ------------------------- */
 int nb_ime_rt_open(void) { return -1; }
 void nb_ime_rt_close(void) { }
-int nb_ime_rt_query(const char *pinyin, void *out, int max)
+int nb_ime_rt_query(const char *pinyin, nb_ime_cand *out, int max)
 {
 	(void)pinyin; (void)out; (void)max; return 0;
+}
+void nb_ime_rt_commit(const char *pinyin, int consumed, unsigned bound,
+		      const char *text)
+{
+	(void)pinyin; (void)consumed; (void)bound; (void)text;
+}
+int nb_ime_rt_predict(char out[][NB_IME_PRED_LEN], int max)
+{
+	(void)out; (void)max; return 0;
+}
+int nb_ime_rt_user_add(const char *key, const char *text)
+{
+	(void)key; (void)text; return -1;
 }
 
 
