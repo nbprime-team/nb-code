@@ -1,6 +1,15 @@
 /*
  * nb_fontrt_rt.c -- 可选字体的 nbapp 侧：nbfont.nbl 模块 + 字体文件。
- * 只接受「等宽 + 中英文 2:1」的字体（编辑器布局是 8 px 一格的 frame）。
+ *
+ * 编辑器是 8 px 一格的 frame 布局，所以字体必须是「等宽 + 中英文 2:1」。
+ * 可以给**两个**字体（setting.json 的 "font"）：
+ *
+ *   "SourceCodePro-Semibold.ttf,prime-sans"
+ *     ↑ 拉丁（要 i/W 都是 8 px）      ↑ 中文（要 中 = 16 px）
+ *
+ * 只有一个（没有逗号）就是原来那样：一个面管两边，没有的字形回落内置
+ * Unifont。某个面缺字形时，那个字也回落内置 —— 所以「拉丁 TTF + 中文 TTF」
+ * 和「只给拉丁」都成立，2:1 不变。
  */
 #include "nb_common.h"
 #include "nb_port.h"
@@ -31,19 +40,28 @@ typedef struct nbfont_fb {
 
 static nb_lib g_lib;
 static int g_lib_ok;
-static void *g_face;
 static char g_err[64];
 
-/* --- 「这个字体有没有这个字形」：SCF1 的码点表 / TTF 的 cmap ------------
- * 没有的字形回落到内置 Unifont（16 px 的中文）—— 这样 PrimeSans-Mono 这种
- * 只有拉丁的等宽 TTF 也能用：拉丁 8 px、中文还是 16 px，2:1 不变。 */
-static const unsigned char *g_bytes;
-static unsigned g_bytes_len;
-static int g_has_kind;			/* 0 = SCF1 码点表，1 = TTF cmap */
-static const unsigned char *g_cps;
-static unsigned g_cps_n;
-static const unsigned char *g_cmap;
-static unsigned g_cmap_fmt;
+/* 一个已打开的字体面 + 它的 cmap（「有没有这个字形」用） */
+typedef struct face_rec {
+	void *face;
+	const unsigned char *bytes;	/* 整份字体文件（查 cmap 用） */
+	unsigned len;
+	int has_kind;			/* 0 = SCF1 码点表，1 = TTF cmap */
+	const unsigned char *cps;
+	unsigned cps_n;
+	const unsigned char *cmap;
+	unsigned cmap_fmt;
+} face_rec;
+
+static face_rec g_latin, g_cjk;
+
+static int (*p_bind)(const nbfont_host *);
+static void *(*p_open)(const char *, unsigned, unsigned, int, int *);
+static int (*p_close)(void *);
+static int (*p_measure)(void *, const char *);
+static int (*p_draw)(void *, int, int, const char *, unsigned,
+		     const nbfont_fb *, int);
 
 static unsigned rd16(const unsigned char *p)
 {
@@ -68,13 +86,13 @@ static unsigned rd32be(const unsigned char *p)
 	       ((unsigned)p[2] << 8) | (unsigned)p[3];
 }
 
-static int scf_has(unsigned cp)
+static int scf_has(const face_rec *f, unsigned cp)
 {
-	unsigned lo = 0, hi = g_cps_n;
+	unsigned lo = 0, hi = f->cps_n;
 
 	while (lo < hi) {
 		unsigned mid = (lo + hi) / 2;
-		unsigned v = rd16(g_cps + mid * 2);
+		unsigned v = rd16(f->cps + mid * 2);
 
 		if (v == cp)
 			return 1;
@@ -86,9 +104,9 @@ static int scf_has(unsigned cp)
 	return 0;
 }
 
-static int cmap4_has(unsigned cp)
+static int cmap4_has(const face_rec *f, unsigned cp)
 {
-	const unsigned char *s = g_cmap;
+	const unsigned char *s = f->cmap;
 	unsigned segx2 = rd16be(s + 6), seg = segx2 / 2, i;
 	const unsigned char *endc = s + 14;
 	const unsigned char *startc = endc + segx2 + 2;
@@ -124,9 +142,9 @@ static int cmap4_has(unsigned cp)
 	return 0;
 }
 
-static int cmap12_has(unsigned cp)
+static int cmap12_has(const face_rec *f, unsigned cp)
 {
-	const unsigned char *s = g_cmap;
+	const unsigned char *s = f->cmap;
 	unsigned n = rd32be(s + 12), i;
 
 	for (i = 0; i < n; i++) {
@@ -141,9 +159,10 @@ static int cmap12_has(unsigned cp)
 	return 0;
 }
 
-static int find_cmap(const unsigned char *b, unsigned n)
+static int find_cmap(face_rec *f)
 {
-	unsigned ntab, i, off = 0, best4 = 0, best12 = 0;
+	const unsigned char *b = f->bytes;
+	unsigned n = f->len, ntab, i, off = 0, best4 = 0, best12 = 0;
 
 	if (n < 12)
 		return 0;
@@ -178,8 +197,8 @@ static int find_cmap(const unsigned char *b, unsigned n)
 			fmt = rd16be(b + sub);
 			if (fmt == 12) {
 				if (plat == 3 && enc == 10) {
-					g_cmap = b + sub;
-					g_cmap_fmt = 12;
+					f->cmap = b + sub;
+					f->cmap_fmt = 12;
 					return 1;
 				}
 				if (!best12)
@@ -192,39 +211,54 @@ static int find_cmap(const unsigned char *b, unsigned n)
 			}
 		}
 		if (best12) {
-			g_cmap = b + best12;
-			g_cmap_fmt = 12;
+			f->cmap = b + best12;
+			f->cmap_fmt = 12;
 			return 1;
 		}
 		if (best4) {
-			g_cmap = b + best4;
-			g_cmap_fmt = 4;
+			f->cmap = b + best4;
+			f->cmap_fmt = 4;
 			return 1;
 		}
 	}
 	return 0;
 }
 
-int nb_fontrt_has(unsigned cp)
+static int face_has(const face_rec *f, unsigned cp)
 {
-	if (!g_face)
+	if (!f->face)
 		return 0;
-	if (g_has_kind == 0)
-		return scf_has(cp);
-	if (g_cmap_fmt == 4)
-		return cmap4_has(cp);
-	if (g_cmap_fmt == 12)
-		return cmap12_has(cp);
+	if (f->has_kind == 0)
+		return scf_has(f, cp);
+	if (f->cmap_fmt == 4)
+		return cmap4_has(f, cp);
+	if (f->cmap_fmt == 12)
+		return cmap12_has(f, cp);
 	return 0;
 }
 
-static int (*p_bind)(const nbfont_host *);
-static void *(*p_open)(const char *, unsigned, unsigned, int, int *);
-static int (*p_close)(void *);
-static int (*p_measure)(void *, const char *);
-static int (*p_draw)(void *, int, int, const char *, unsigned,
-		     const nbfont_fb *, int);
+/* 这个码点用哪个面：中文区（>= U+2E80）走 cjk，其余走 latin；没装的那个
+ * 用另一个顶上（单字体模式）。 */
+static const face_rec *face_for(unsigned cp)
+{
+	const face_rec *want = (cp >= 0x2E80) ? &g_cjk : &g_latin;
+	const face_rec *other = (cp >= 0x2E80) ? &g_latin : &g_cjk;
 
+	if (want->face)
+		return want;
+	return other->face ? other : 0;
+}
+
+const char *nb_fontrt_error(void) { return g_err; }
+
+int nb_fontrt_has(unsigned cp)
+{
+	const face_rec *f = face_for(cp);
+
+	return f && face_has(f, cp);
+}
+
+/* ---- nbfont 的宿主表（内存/文件/模块都由 nbapp 提供） ---- */
 static void *h_alloc(unsigned n) { return nb_alloc(n); }
 static void *h_open(const char *p, const char *m) { return nb_open(p, m); }
 static int h_read(void *f, void *d, int n) { return nb_read(f, d, n); }
@@ -256,8 +290,6 @@ static nbfont_host g_host = {
 	h_lib_open, h_lib_entry, h_lib_close
 };
 
-const char *nb_fontrt_error(void) { return g_err; }
-
 static int fontrt_bind(void)
 {
 	if (g_lib_ok)
@@ -285,7 +317,26 @@ static int fontrt_bind(void)
 	return 0;
 }
 
-int nb_fontrt_open(const char *spec)
+/* 一个字体名 -> 设备上的路径；认几个内置别名，其余当应用目录里的文件名 */
+static int font_path(const char *name, char *path, unsigned cap)
+{
+	if (nb_strcmp(name, "sc-font") == 0)
+		return nb_res_path("sc-font", NBL_VER(1, 0), "scfont.bin", path, cap);
+	if (nb_strcmp(name, "prime-sans") == 0 ||
+	    nb_strcmp(name, "prime-sans-regular") == 0)
+		return nb_res_path("prime-sans", NBL_VER(1, 0), "PrimeSans.ttf",
+				   path, cap);
+	if (nb_strcmp(name, "prime-sans-mono") == 0 ||
+	    nb_strcmp(name, "primesans-mono") == 0 ||
+	    nb_strcmp(name, "mono") == 0)
+		return nb_res_path("prime-sans", NBL_VER(1, 0),
+				   "PrimeSans-Mono.ttf", path, cap);
+	nb_str_copy(path, (int)cap, name, -1);
+	return 1;
+}
+
+/* 打开一个字体面。is_cjk: 只要「中 = 16 px」；否则要「i = W = 8 px」。 */
+static int open_face(face_rec *f, const char *name, int is_cjk)
 {
 	static const int pxs[] = { 16, 13, 14, 12, 15, 11, 10, 17, 18, 20, 9, 8 };
 	char path[128];
@@ -293,29 +344,9 @@ int nb_fontrt_open(const char *spec)
 	void *fh;
 	int sz, err = 0, i, blen = 0;
 
-	if (!spec || !spec[0])
+	if (!font_path(name, path, (unsigned)sizeof path)) {
+		nb_str_copy(g_err, sizeof g_err, "字体资源没有", -1);
 		return -1;
-	if (g_face)
-		nb_fontrt_close();
-	if (fontrt_bind() != 0)
-		return -1;
-	if (nb_strcmp(spec, "sc-font") == 0) {
-		if (!nb_res_path("sc-font", NBL_VER(1, 0), "scfont.bin", path,
-				 (unsigned)sizeof path)) {
-			nb_str_copy(g_err, sizeof g_err, "sc-font 资源没有", -1);
-			return -1;
-		}
-	} else if (nb_strcmp(spec, "prime-sans-mono") == 0 ||
-		   nb_strcmp(spec, "primesans-mono") == 0 ||
-		   nb_strcmp(spec, "mono") == 0) {
-		if (!nb_res_path("prime-sans", NBL_VER(1, 0),
-				 "PrimeSans-Mono.ttf", path,
-				 (unsigned)sizeof path)) {
-			nb_str_copy(g_err, sizeof g_err, "prime-sans 资源没有", -1);
-			return -1;
-		}
-	} else {
-		nb_str_copy(path, sizeof path, spec, -1);
 	}
 	fh = nb_open(path, "rb");
 	if (!fh) {
@@ -328,54 +359,101 @@ int nb_fontrt_open(const char *spec)
 		nb_str_copy(g_err, sizeof g_err, "字体文件为空", -1);
 		return -1;
 	}
-	{
-		int got = nb_read(fh, hdr, 4);
-
+	if (nb_read(fh, hdr, 4) < 4) {
 		nb_close(fh);
-		if (got < 4)
-			return -1;
-	}
-	if (g_bytes) {
-		nb_free((void *)g_bytes);
-		g_bytes = 0;
-	}
-	g_bytes = (const unsigned char *)nb_file_slurp(path, &blen, 0);
-	g_bytes_len = (unsigned)blen;
-
-	if (hdr[0] == 'S' && hdr[1] == 'C' && hdr[2] == 'F' &&
-	    hdr[3] == '1') {
-		g_has_kind = 0;
-		g_cps = g_bytes ? g_bytes + 12 : 0;
-		g_cps_n = g_bytes ? rd32(g_bytes + 4) : 0;
-		g_face = p_open(path, 0, (unsigned)sz, 16, &err);
-	} else {
-		g_has_kind = 1;
-		g_cmap = 0;
-		g_cmap_fmt = 0;
-		if (g_bytes)
-			find_cmap(g_bytes, g_bytes_len);
-		for (i = 0; i < (int)(sizeof pxs / sizeof pxs[0]); i++) {
-			g_face = p_open(path, 0, (unsigned)sz, pxs[i], &err);
-			if (!g_face)
-				continue;
-			if (p_measure(g_face, "i") == 8 &&
-			    p_measure(g_face, "W") == 8 &&
-			    p_measure(g_face, "iW") == 16)
-				break;
-			p_close(g_face);
-			g_face = 0;
-		}
-	}
-	if (!g_face) {
-		nb_str_copy(g_err, sizeof g_err, "nbfont_open 失败", -1);
 		return -1;
 	}
-	/* 等宽 8 px + 2:1：拉丁必须 8/16；中文字形有的话必须 16（没有就回落内置） */
-	if (p_measure(g_face, "i") != 8 || p_measure(g_face, "W") != 8 ||
-	    p_measure(g_face, "iW") != 16 ||
-	    (nb_fontrt_has(0x4E2D) && p_measure(g_face, "中") != 16)) {
-		p_close(g_face);
-		g_face = 0;
+	nb_close(fh);
+	f->bytes = (const unsigned char *)nb_file_slurp(path, &blen, 0);
+	f->len = (unsigned)blen;
+	f->has_kind = (hdr[0] == 'S' && hdr[1] == 'C' && hdr[2] == 'F' &&
+		       hdr[3] == '1') ? 0 : 1;
+	f->cmap = 0;
+	f->cmap_fmt = 0;
+	if (f->has_kind == 0) {
+		f->cps = f->bytes ? f->bytes + 12 : 0;
+		f->cps_n = f->bytes ? rd32(f->bytes + 4) : 0;
+	} else if (f->bytes) {
+		find_cmap(f);
+	}
+	for (i = 0; i < (int)(sizeof pxs / sizeof pxs[0]); i++) {
+		f->face = p_open(path, 0, (unsigned)sz, pxs[i], &err);
+		if (!f->face)
+			continue;
+		if (is_cjk) {
+			if (p_measure(f->face, "中") == 16)
+				break;
+		} else if (p_measure(f->face, "i") == 8 &&
+			   p_measure(f->face, "W") == 8 &&
+			   p_measure(f->face, "iW") == 16) {
+			break;
+		}
+		p_close(f->face);
+		f->face = 0;
+	}
+	if (!f->face) {
+		nb_str_copy(g_err, sizeof g_err,
+			    is_cjk ? "中文面：没有 16 px 的字形" : "拉丁面：不是 8 px 等宽",
+			    -1);
+		return -1;
+	}
+	return 0;
+}
+
+static void close_face(face_rec *f)
+{
+	if (f->face) {
+		p_close(f->face);
+		f->face = 0;
+	}
+	if (f->bytes) {
+		nb_free((void *)f->bytes);
+		f->bytes = 0;
+	}
+	f->len = 0;
+	f->cps = 0;
+	f->cps_n = 0;
+	f->cmap = 0;
+	f->cmap_fmt = 0;
+}
+
+int nb_fontrt_open(const char *spec)
+{
+	char a[64], b[64];
+	int i = 0, j = 0;
+
+	if (!spec || !spec[0])
+		return -1;
+	if (g_latin.face || g_cjk.face)
+		nb_fontrt_close();
+	if (fontrt_bind() != 0)
+		return -1;
+	/* "latin,cjk" 两个面；没有逗号 = 一个面管两边 */
+	while (spec[i] && spec[i] != ',' && i < 63)
+		a[i] = spec[i], i++;
+	a[i] = 0;
+	if (spec[i] == ',') {
+		i++;
+		while (spec[i] && j < 63)
+			b[j++] = spec[i++];
+	}
+	b[j] = 0;
+	if (!a[0]) {
+		nb_str_copy(g_err, sizeof g_err, "字体名为空", -1);
+		return -1;
+	}
+	if (open_face(&g_latin, a, 0) != 0) {
+		nb_fontrt_close();
+		return -1;
+	}
+	if (b[0] && open_face(&g_cjk, b, 1) != 0) {
+		nb_fontrt_close();
+		return -1;
+	}
+	/* 单字体模式：它若带中文，也得是 16 px（2:1） */
+	if (!g_cjk.face && face_has(&g_latin, 0x4E2D) &&
+	    p_measure(g_latin.face, "中") != 16) {
+		nb_fontrt_close();
 		nb_str_copy(g_err, sizeof g_err,
 			    "只支持等宽且中英文 2:1 的字体", -1);
 		return -2;
@@ -386,22 +464,14 @@ int nb_fontrt_open(const char *spec)
 
 void nb_fontrt_close(void)
 {
-	if (g_face) {
-		p_close(g_face);
-		g_face = 0;
-	}
-	if (g_bytes) {
-		nb_free((void *)g_bytes);
-		g_bytes = 0;
-	}
-	g_bytes_len = 0;
-	g_cps = 0;
-	g_cps_n = 0;
-	g_cmap = 0;
-	g_cmap_fmt = 0;
+	close_face(&g_latin);
+	close_face(&g_cjk);
 }
 
-int nb_fontrt_active(void) { return g_face != 0; }
+int nb_fontrt_active(void)
+{
+	return g_latin.face != 0 || g_cjk.face != 0;
+}
 
 static int cp_utf8(unsigned cp, char *b)
 {
@@ -429,35 +499,38 @@ static int cp_utf8(unsigned cp, char *b)
 
 int nb_fontrt_width(unsigned cp)
 {
+	const face_rec *f = face_for(cp);
 	char b[5];
 	int n;
 
-	if (!g_face)
+	if (!f)
 		return 8;
 	n = cp_utf8(cp, b);
 	b[n] = 0;
-	return p_measure(g_face, b) == 16 ? 16 : 8;
+	return p_measure(f->face, b) == 16 ? 16 : 8;
 }
 
 int nb_fontrt_is_half(unsigned cp)
 {
+	const face_rec *f = face_for(cp);
 	char b[5];
 	int n;
 
-	if (!g_face || cp < 0x80)
+	if (!f || cp < 0x80)
 		return 1;
 	n = cp_utf8(cp, b);
 	b[n] = 0;
-	return p_measure(g_face, b) == 16 ? 0 : 1;
+	return p_measure(f->face, b) == 16 ? 0 : 1;
 }
 
 void nb_fontrt_draw(int x, int y, unsigned cp, nb_u32 colour)
 {
+	const face_rec *f = face_for(cp);
 	nbfont_fb fb;
 	char b[5];
 	int n;
 
-	if (!g_face)
+	if (!f)
 		return;
 	n = cp_utf8(cp, b);
 	b[n] = 0;
@@ -466,5 +539,5 @@ void nb_fontrt_draw(int x, int y, unsigned cp, nb_u32 colour)
 	fb.h = nb_screen_height();
 	fb.stride = fb.w;
 	/* scale=2：16 px 高，字顶 = baseline - 12 → baseline = y + 12 */
-	p_draw(g_face, x, y + 12, b, colour, &fb, 2);
+	p_draw(f->face, x, y + 12, b, colour, &fb, 2);
 }

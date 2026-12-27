@@ -349,6 +349,14 @@ static void cfg_apply_settings(nb_config *c)
 		if (cfg_json_str(v, ff, (unsigned)sizeof ff))
 			nb_str_copy(nb_cfg_font, sizeof nb_cfg_font, ff, -1);
 	}
+	/* "open_file": 启动时直接打开这个文件（原启动器也有这一项）；"" = 文件列表 */
+	v = cfg_find_key(raw, "open_file");
+	if (v) {
+		char of[NB_CFG_PATH_MAX];
+
+		if (cfg_json_str(v, of, (unsigned)sizeof of))
+			nb_str_copy(c->open_file, sizeof(c->open_file), of, -1);
+	}
 	v = cfg_find_key(raw, "workspaces");
 	if (v)
 		cfg_read_workspaces(c, v);

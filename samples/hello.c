@@ -1,12 +1,16 @@
-/* hello.c -- open this once to see nbCode's highlighting.
+/* hello.c -- nbCode 的样例文件
  *
- * Keys: MENU opens the menu (save / undo / clipboard / find / 输入法 / 终端).
- * The editor is the real thing: cursor, undo, GB2312 and UTF-8 both work.
+ * 中英文 2:1：英文 8 px，中文 16 px
  */
 #include <stdio.h>
 
+static int 计数 = 0;
+
 int main(void)
 {
-	printf("hello from nbCode\n");   /* 320x240, 40 columns, 13 lines */
+	for (int i = 0; i < 10; i++) {
+		计数 += i;   /* 累加 */
+	}
+	printf("你好，世界 %d\n", 计数);
 	return 0;
 }
