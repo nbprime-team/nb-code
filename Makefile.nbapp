@@ -4,7 +4,7 @@
 #
 # 与旧 Makefile 的差别：不再有自己的入口 nb_entry / 链接脚本 / 输入钩子 /
 # LCD 结构体 —— 那些由 nbapp SDK 提供（见 ../toolchain/sdk）。
-APP     := nbCode
+APP     := nbcode
 SDK     ?= ../toolchain
 ARENA   := 2097152
 LOG     ?= 0
