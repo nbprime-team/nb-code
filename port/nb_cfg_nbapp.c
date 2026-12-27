@@ -162,8 +162,12 @@ int nb_cfg_load(nb_config *c, const char *dir)
 		}
 	}
 
-	if (c->nworkspaces > 0)
+	if (c->nworkspaces > 0) {
 		nb_str_copy(c->cwd, sizeof(c->cwd), c->workspace[0], -1);
+		/* 日志/剪贴板都挂在 logpath 上（nb_app.c 靠它判断要不要写） */
+		nb_str_copy(c->logpath, sizeof(c->logpath), c->workspace[0], -1);
+		nb_str_append(c->logpath, sizeof(c->logpath), "\\log.txt");
+	}
 	n = c->nfiles;
 	nb_log_num("cfg: files=", (unsigned)n);
 	nb_log_num("cfg: dirs=", (unsigned)c->ndirs);
