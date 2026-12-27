@@ -95,8 +95,7 @@ void nb_ime_rt_close(void)
 {
 	if (g_ok && p_close)
 		p_close();
-	if (g_ok)
-		nb_lib_close(&g_lib);
+	nb_lib_close(&g_lib);
 	g_lib.base = 0;
 	g_ok = 0;
 	p_open = 0;

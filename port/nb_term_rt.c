@@ -316,8 +316,9 @@ void nb_term_rt_lua_release(void)
 		p_lua_close(g_lua);
 		g_lua = 0;
 	}
-	if (g_lualib_ok)
-		nb_lib_close(&g_lualib);
+	/* 无条件关：入口表不全等「开了一半」的失败路径上 g_lualib_ok 还是 0，
+	 * 但模块块已经装进 arena 了。nb_lib_close 对零值结构也安全。 */
+	nb_lib_close(&g_lualib);
 	g_lualib_ok = 0;
 	g_lualib.base = 0;
 	p_lua_open = 0;
@@ -332,8 +333,7 @@ void nb_term_rt_tcc_release(void)
 {
 	if (g_tcc_ok && p_tcc_release)
 		p_tcc_release();
-	if (g_tcc_ok)
-		nb_lib_close(&g_tcclib);
+	nb_lib_close(&g_tcclib);		/* 同上：失败半开也要还 */
 	g_tcc_ok = 0;
 	g_tcclib.base = 0;
 	p_tcc_sethost = 0;
