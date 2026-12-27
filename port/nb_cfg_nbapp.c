@@ -131,6 +131,229 @@ static void cfg_scan_dir(nb_config *c, int di, int depth)
 	}
 }
 
+
+/* ---- setting.json ------------------------------------------------------
+ * 原启动器读的那份（theme / tab_width / … / workspaces）。只需要顶层几个键：
+ * 找 "key"，跳到 ':'，读值。这是用户手改的文件：读不懂就用默认值。 */
+static const char *cfg_skip_ws(const char *p)
+{
+	while (*p == ' ' || *p == '\t' || *p == '\r' || *p == '\n')
+		p++;
+	return p;
+}
+
+static const char *cfg_find_key(const char *s, const char *key)
+{
+	const char *p = s;
+	unsigned kl = nb_strlen(key);
+
+	while (p && *p) {
+		if (*p == '"') {
+			unsigned i = 0;
+			const char *q = p + 1;
+
+			while (q[i] && q[i] != '"' && i < kl && q[i] == key[i])
+				i++;
+			if (i == kl && q[i] == '"') {
+				const char *v = cfg_skip_ws(q + i + 1);
+
+				if (*v == ':')
+					return cfg_skip_ws(v + 1);
+			}
+		}
+		p++;
+	}
+	return 0;
+}
+
+static int cfg_json_int(const char *v, int dflt)
+{
+	int sign = 1, n = 0, any = 0;
+
+	if (!v)
+		return dflt;
+	if (*v == '-') {
+		sign = -1;
+		v++;
+	}
+	while (*v >= '0' && *v <= '9') {
+		n = n * 10 + (*v - '0');
+		v++;
+		any = 1;
+	}
+	return any ? sign * n : dflt;
+}
+
+static int cfg_json_bool(const char *v, int dflt)
+{
+	if (!v)
+		return dflt;
+	if (v[0] == 't' && v[1] == 'r' && v[2] == 'u' && v[3] == 'e')
+		return 1;
+	if (v[0] == 'f' && v[1] == 'a' && v[2] == 'l' && v[3] == 's')
+		return 0;
+	return dflt;
+}
+
+/* 读一个 JSON 字符串（v 指着开引号）；返回用掉的字符数，0 = 不是字符串 */
+static unsigned cfg_json_str(const char *v, char *out, unsigned cap)
+{
+	unsigned i = 1, n = 0;
+
+	if (!v || *v != '"')
+		return 0;
+	while (v[i] && v[i] != '"') {
+		if (v[i] == '\\' && v[i + 1])
+			i++;
+		if (n + 1 < cap)
+			out[n++] = v[i];
+		i++;
+	}
+	if (v[i] != '"')
+		return 0;
+	out[n] = 0;
+	return i + 1;
+}
+
+static void cfg_add_ws(nb_config *c, const char *path)
+{
+	int j;
+
+	if (!path || !path[0] || c->nworkspaces >= NB_CFG_MAX_WS)
+		return;
+	for (j = 0; j < c->nworkspaces; j++)
+		if (nb_strcmp(c->workspace[j], path) == 0)
+			return;
+	nb_str_copy(c->workspace[c->nworkspaces], NB_CFG_PATH_MAX, path, -1);
+	c->ws_dir[c->nworkspaces] = (int)NB_CFG_NO_DIR;
+	c->nworkspaces++;
+}
+
+/* "workspaces": [ "C:\\DATA\\src", ["label", "C:\\DATA\\x"] ] */
+static void cfg_read_workspaces(nb_config *c, const char *v)
+{
+	const char *p;
+	char tmp[2][NB_CFG_PATH_MAX];
+
+	if (!v || *v != '[')
+		return;
+	p = cfg_skip_ws(v + 1);
+	while (*p && *p != ']') {
+		if (*p == '"') {
+			unsigned u = cfg_json_str(p, tmp[0], (unsigned)sizeof tmp[0]);
+
+			if (!u)
+				break;
+			cfg_add_ws(c, tmp[0]);
+			p += u;
+		} else if (*p == '[') {
+			int strs = 0;
+
+			p = cfg_skip_ws(p + 1);
+			while (*p && *p != ']') {
+				if (*p == '"') {
+					unsigned u = cfg_json_str(p, tmp[strs & 1],
+								  (unsigned)sizeof tmp[0]);
+
+					if (!u)
+						break;
+					strs++;
+					p += u;
+				} else {
+					p++;
+				}
+				p = cfg_skip_ws(p);
+				if (*p == ',')
+					p = cfg_skip_ws(p + 1);
+			}
+			if (*p == ']')
+				p++;
+			if (strs >= 1)
+				cfg_add_ws(c, strs >= 2 ? tmp[1] : tmp[0]);
+		} else {
+			p++;
+		}
+		p = cfg_skip_ws(p);
+		if (*p == ',')
+			p = cfg_skip_ws(p + 1);
+	}
+}
+
+static void cfg_apply_settings(nb_config *c)
+{
+	char path[NB_CFG_PATH_MAX];
+	const char *dir = nb_cfg_dir_hint();
+	char *raw;
+	int len = 0;
+	const char *v;
+
+	if (!dir || !dir[0])
+		return;
+	nb_str_copy(path, sizeof(path), dir, -1);
+	nb_str_append(path, sizeof(path), "\\setting.json");
+	raw = nb_file_slurp(path, &len, 0);
+	if (!raw)
+		return;
+
+	v = cfg_find_key(raw, "theme");
+	if (v)
+		c->theme = cfg_json_int(v, 0) ? 1 : 0;
+	v = cfg_find_key(raw, "tab_width");
+	if (v) {
+		int t = cfg_json_int(v, 4);
+
+		if (t < 2 || t > 8)
+			t = 4;
+		c->tab_width = t;
+	}
+	v = cfg_find_key(raw, "readonly");
+	if (v && cfg_json_bool(v, 0))
+		c->flags |= NB_CFG_FLAG_READONLY;
+	v = cfg_find_key(raw, "highlight");
+	if (v && !cfg_json_bool(v, 1))
+		c->flags |= NB_CFG_FLAG_NOHIGHLIGHT;
+	v = cfg_find_key(raw, "show_line_numbers");
+	if (v && !cfg_json_bool(v, 1))
+		c->flags |= NB_CFG_FLAG_NOLINENUM;
+	v = cfg_find_key(raw, "complete");
+	if (v && !cfg_json_bool(v, 1))
+		c->flags |= NB_CFG_FLAG_NOCOMPLETE;
+	v = cfg_find_key(raw, "indent_guides");
+	if (v && !cfg_json_bool(v, 1))
+		c->flags |= NB_CFG_FLAG_NOGUIDES;
+	v = cfg_find_key(raw, "language");
+	if (v) {
+		char l[16];
+		unsigned u = cfg_json_str(v, l, (unsigned)sizeof l);
+
+		if (u) {
+			if (nb_strcmp(l, "ppl") == 0)
+				c->language = NB_LANG_PPL;
+			else if (nb_strcmp(l, "lua") == 0)
+				c->language = NB_LANG_LUA;
+			else if (nb_strcmp(l, "py") == 0 || nb_strcmp(l, "python") == 0)
+				c->language = NB_LANG_PY;
+			else if (nb_strcmp(l, "c") == 0)
+				c->language = NB_LANG_C;
+			else if (nb_strcmp(l, "txt") == 0 || nb_strcmp(l, "text") == 0)
+				c->language = NB_LANG_TXT;
+			else
+				c->language = NB_LANG_AUTO;
+		}
+	}
+	v = cfg_find_key(raw, "workspaces");
+	if (v)
+		cfg_read_workspaces(c, v);
+	v = cfg_find_key(raw, "default_workspace");
+	if (v) {
+		int d = cfg_json_int(v, 0);
+
+		if (d >= 0 && d < c->nworkspaces)
+			c->default_workspace = d;
+	}
+	nb_free(raw);
+}
+
 int nb_cfg_load(nb_config *c, const char *dir)
 {
 	static const char *defs[3] = { 0, "C:\\DATA", "C:\\" };
@@ -138,9 +361,10 @@ int nb_cfg_load(nb_config *c, const char *dir)
 
 	(void)dir;
 	nb_cfg_defaults(c);
+	cfg_apply_settings(c);          /* setting.json：theme/tab/lang/flags/workspaces */
 	defs[0] = nb_cfg_dir_hint();
 
-	for (i = 0; i < 3 && c->nworkspaces < NB_CFG_MAX_WS; i++) {
+	for (i = 0; i < 3 && c->nworkspaces == 0 && c->nworkspaces < NB_CFG_MAX_WS; i++) {
 		int j, dup = 0;
 
 		if (!defs[i] || !defs[i][0])

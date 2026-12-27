@@ -23,3 +23,14 @@ SRCS      := $(CORE_SRCS) $(PORT_SRCS)
 EXTRA_CFLAGS := -I src -I port
 
 include $(SDK)/templates/nbapp.mk
+
+# 设置文件跟着应用走（原启动器从 <app>/setting.json 读 theme/tab/…）
+all: $(DIR)/setting.json
+
+$(DIR)/setting.json: setting.json | dir
+	cp $< $@
+
+# 首次运行的样例文件（hello.c / hello.lua / notes.txt）
+all: $(DIR)/samples
+$(DIR)/samples: samples | dir
+	cp -a samples $(DIR)/samples
