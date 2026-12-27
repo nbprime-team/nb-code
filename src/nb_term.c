@@ -153,6 +153,7 @@ static int term_join(char *out, int cap, const char *a, const char *b)
 }
 
 static void term_run(char *line);
+static const char *term_prompt(void);
 
 static void term_enter_lua_repl(void)
 {
@@ -420,6 +421,80 @@ void nb_term_enter(void)
 		prev_mode = u->mode;
 	u->mode = NB_MODE_TERM;
 	u->dirty = 1;
+}
+
+/* 把一行命令当作用户敲的那样跑掉（「运行」键用它） */
+void nb_term_exec(const char *cmd)
+{
+	char line[TERM_INPUT];
+
+	if (!cmd || !cmd[0])
+		return;
+	term_puts(term_prompt());
+	term_puts(cmd);
+	term_puts("\n");
+	nb_str_copy(line, sizeof line, cmd, -1);
+	term_run(line);
+}
+
+/* 运行一个文件：.c -> tcc 编译 + run；.lua -> lua；.elf -> run。
+ * 进终端页、cwd 放到文件所在目录（命令里用相对名），命令像用户敲的一样执行。
+ * 别的类型不动页面，只说一句。 */
+void nb_term_run_file(const char *path)
+{
+	char dir[NB_PATH_MAX], base[NB_PATH_MAX], cmd[TERM_INPUT], elf[NB_PATH_MAX];
+	const char *dot = NB_NULL;
+	int i, last = -1, n, kind = 0;	/* 1 = .c, 2 = .lua, 3 = .elf */
+
+	if (!path || !path[0])
+		return;
+	for (i = 0; path[i]; i++)
+		if (path[i] == '\\' || path[i] == '/')
+			last = i;
+	nb_str_copy(base, sizeof base, last >= 0 ? path + last + 1 : path, -1);
+	if (!base[0])
+		return;
+	for (i = 0; base[i]; i++)
+		if (base[i] == '.')
+			dot = base + i;
+	if (dot && nb_strcmp(dot, ".c") == 0)
+		kind = 1;
+	else if (dot && nb_strcmp(dot, ".lua") == 0)
+		kind = 2;
+	else if (dot && nb_strcmp(dot, ".elf") == 0)
+		kind = 3;
+	if (!kind) {
+		nb_ui_message("这个文件不能运行（.c / .lua / .elf）", 1);
+		return;
+	}
+	if (last > 0) {
+		nb_str_copy(dir, sizeof dir, path, last);
+		nb_str_copy(cwd, sizeof cwd, dir, -1);
+	}
+	nb_term_enter();
+
+	if (kind == 1) {
+		nb_str_copy(elf, sizeof elf, base, -1);
+		n = (int)nb_strlen(elf) - 2;
+		elf[n] = 0;
+		nb_str_append(elf, sizeof elf, ".elf");
+		nb_str_copy(cmd, sizeof cmd, "tcc ", -1);
+		nb_str_append(cmd, sizeof cmd, base);
+		nb_term_exec(cmd);
+		nb_str_copy(cmd, sizeof cmd, "run ", -1);
+		nb_str_append(cmd, sizeof cmd, elf);
+		nb_term_exec(cmd);
+		return;
+	}
+	if (kind == 2) {
+		nb_str_copy(cmd, sizeof cmd, "lua ", -1);
+		nb_str_append(cmd, sizeof cmd, base);
+		nb_term_exec(cmd);
+		return;
+	}
+	nb_str_copy(cmd, sizeof cmd, "run ", -1);
+	nb_str_append(cmd, sizeof cmd, base);
+	nb_term_exec(cmd);
 }
 
 void nb_term_leave(void)

@@ -12,6 +12,11 @@
 
 /* enter / leave the terminal page (mode is NB_MODE_TERM while in it) */
 void nb_term_enter(void);
+/* 运行一个文件：.c -> tcc 编译 + run；.lua -> lua；.elf -> run。
+ * 自己进终端页、把 cwd 放到那个文件的目录，并把命令像用户敲的一样执行。 */
+void nb_term_run_file(const char *path);
+/* 把一行命令当作用户敲的跑掉（「运行」键用） */
+void nb_term_exec(const char *cmd);
 void nb_term_leave(void);
 int  nb_term_active(void);
 

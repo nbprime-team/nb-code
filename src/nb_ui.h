@@ -319,6 +319,7 @@ void nb_ui_input_end(void);
 #define NB_KEY_CLIP	27	/* shift+MENU: the global clipboard panel */
 #define NB_KEY_FIND	28	/* SYMB: search */
 #define NB_KEY_REPLACE	29	/* PLOT: replace */
+#define NB_KEY_RUN	30	/* CAS: 运行当前文件（编译 + 运行 / 直接运行） */
 
 /* the hex view (nb_hex.c): a file whose bytes are not text opens there instead of
  * in the editor, and its menu hands the file to the editor when the user says so */
@@ -492,7 +493,8 @@ enum {
 	/* the workspace picker */
 	NB_MENU_ENTER,
 	NB_MENU_TERM,
-	NB_MENU_IME
+	NB_MENU_IME,
+	NB_MENU_RUN
 };
 
 /* open the popup with `items` (action ids in `actions`) and select the first */

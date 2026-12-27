@@ -306,6 +306,11 @@ static nb_key_meaning key_meaning(int code)
 		m.what = shift_down ? NB_KEY_CLIP : NB_KEY_MENU;
 		return m;
 	case K_HELP:	m.what = NB_KEY_HELP;	return m;
+	case K_CAS:
+		/* CAS IS "RUN": the one key on the keyboard with nothing of its
+		 * own to do, and its job is one press, not a chord. */
+		m.what = NB_KEY_RUN;
+		return m;
 	case K_SYMB:
 		/* SYMB SEARCHES (the key is labelled with a magnifying glass on the
 		 * device, which is the one key whose job needs no explanation) */

@@ -692,7 +692,7 @@ void nb_ui_menu_open(const char *title, const char *const *items,
 {
 	nb_ui *u = nb_ui_get();
 
-	if (n <= 0 || n > 12)
+	if (n <= 0 || n > 16)
 		return;
 	menu_title = title;
 	menu_items = items;

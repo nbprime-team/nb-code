@@ -5898,6 +5898,31 @@ static void test_ime_bar(void)
 	check("ime: enter with no candidates closes", !nb_ime_active(), "");
 }
 
+/* 「运行」键（CAS）：.c 进终端跑 tcc+run；.txt 不动页面。 */
+static void test_run_key(void)
+{
+	static const char *names[] = { "main.c", "note.txt", "hello.lua" };
+	nb_ui *u;
+
+	make_ui_dir();
+	nb_host_reset();
+	nb_host_files(ui_dir, names, 3);
+	nb_ui_init(nb_host_config());
+	nb_ui_enter_workspace(0);
+	u = nb_ui_get();
+	nb_ui_open_file(ui_dir, "main.c");
+	check("run: the editor is up", u->mode == NB_MODE_EDITOR, "");
+	feed_key(0xB5);				/* CAS */
+	check("run: CAS opens the terminal for a .c", u->mode == NB_MODE_TERM, "");
+	feed_key(0x01);				/* ESC */
+	check("run: esc comes back to the editor", u->mode == NB_MODE_EDITOR, "");
+	nb_ui_open_file(ui_dir, "note.txt");
+	feed_key(0xB5);
+	check("run: a .txt is not runnable (stays in the editor)",
+	      u->mode == NB_MODE_EDITOR, "");
+	check("run: ... and it says so", u->message[0] != 0, u->message);
+}
+
 int main(int argc, char **argv)
 {
 	/* A CRASH WITHOUT A BACKTRACE IS A GUESSING GAME: this is a test binary,
@@ -5943,6 +5968,7 @@ int main(int argc, char **argv)
 	test_render();
 	test_ui_flow();
 	test_ime_bar();
+	test_run_key();
 	dump_render();
 
 	printf("\n%d checks, %d failure(s)\n", checks, failures);

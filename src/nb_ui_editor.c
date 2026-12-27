@@ -1756,11 +1756,11 @@ void nb_ui_help_draw(void)
 		"shift+退格 前删  shift+←/→ 行首尾",
 		"shift 显示 shift，用完松开",
 		"alpha 一/二/三次：alpha/alock/Alock",
-		"SYMB 查找  PLOT 替换  shift+A 字符表",
-		"shift+6 符号面板  shift+VIEW 复制",
-		"shift+MENU 剪贴板  点击行号 折叠",
+		"SYMB 查找  PLOT 替换  CAS 运行",
+		"shift+6 符号  shift+A 字符表",
+		"shift+VIEW 复制  shift+MENU 剪贴板",
 		"两个字母出补全，↵ 选中",
-		"触摸 拖动滚动 · 长按框选",
+		"触摸 拖动滚动 · 长按框选 · 点行号折叠",
 		"nbCode " NB_VERSION "  Unifont+GB2312",
 	};
 	int y = 20;			/* below the panel's title row */
@@ -2770,6 +2770,19 @@ static int char_frames(nb_ui *u, int col, int *frame)
 	return 0;
 }
 
+/* 「运行」：.c -> tcc 编译 + run，.lua -> lua，.elf -> run（见 nb_term.c） */
+static void editor_run_file(void)
+{
+	nb_ui *u = nb_ui_get();
+	nb_buf *b = u->buf;
+
+	if (!b)
+		return;
+	if (b->modified)
+		nb_ui_editor_save();		/* 运行的是磁盘上的那份 */
+	nb_term_run_file(b->path[0] ? b->path : b->name);
+}
+
 /* ---------------------------------------------------------------------------
  * the editor's popup menu (the MENU key, or the header's hamburger)
  *
@@ -2779,12 +2792,12 @@ static int char_frames(nb_ui *u, int col, int *frame)
  * on their own keys (MENU, esc). */
 static const char *const editor_menu_items[] = {
 	"保存", "另存为", "撤销", "复制整行", "剪切整行", "剪切选区",
-	"剪贴板…", "全部替换…", "文件信息", "跳转…", "输入法", "终端"
+	"剪贴板…", "全部替换…", "文件信息", "跳转…", "输入法", "终端", "运行"
 };
 static const int editor_menu_actions[] = {
 	NB_MENU_SAVE, NB_MENU_SAVE_AS, NB_MENU_UNDO, NB_MENU_COPY_LINE,
 	NB_MENU_CUT_LINE, NB_MENU_CUT_SEL, NB_MENU_CLIP, NB_MENU_REPLACE_ALL,
-	NB_MENU_FILE_INFO, NB_MENU_GOTO, NB_MENU_IME, NB_MENU_TERM
+	NB_MENU_FILE_INFO, NB_MENU_GOTO, NB_MENU_IME, NB_MENU_TERM, NB_MENU_RUN
 };
 
 void nb_ui_editor_menu(void)
@@ -2807,6 +2820,9 @@ void nb_ui_editor_action(int action)
 	if (!b)
 		return;
 	switch (action) {
+	case NB_MENU_RUN:
+		editor_run_file();
+		return;
 	case NB_MENU_SAVE:
 		nb_ui_editor_save();
 		return;
@@ -3091,6 +3107,11 @@ void nb_ui_editor_key(int what, int ch)
 		return;
 	case NB_KEY_MENU:
 		nb_ui_editor_menu();
+		return;
+	case NB_KEY_RUN:
+		/* CAS: 运行当前文件 —— 进终端页，把编译 + 运行（或直接运行）的命令
+		 * 像用户敲的一样执行。文件类型不支持就只说一句。 */
+		editor_run_file();
 		return;
 	case NB_KEY_HELP:
 		u->show_help = !u->show_help;
