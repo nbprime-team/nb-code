@@ -186,4 +186,7 @@ void nb_cfg_defaults(nb_config *c);
 /* the one instance (port/nb_fw.c defines it) */
 extern nb_config nb_cfg_instance;
 
+/* setting.json's "font": "" = the built-in Unifont, else an nb_fontrt spec */
+extern char nb_cfg_font[64];
+
 #endif /* NB_CFG_H */

@@ -13,6 +13,7 @@
 #include <nbapp.h>
 
 nb_config nb_cfg_instance;
+char nb_cfg_font[64];
 
 const char *nb_cfg_dir_hint(void)
 {
@@ -340,6 +341,13 @@ static void cfg_apply_settings(nb_config *c)
 			else
 				c->language = NB_LANG_AUTO;
 		}
+	}
+	v = cfg_find_key(raw, "font");
+	if (v) {
+		char ff[64];
+
+		if (cfg_json_str(v, ff, (unsigned)sizeof ff))
+			nb_str_copy(nb_cfg_font, sizeof nb_cfg_font, ff, -1);
 	}
 	v = cfg_find_key(raw, "workspaces");
 	if (v)

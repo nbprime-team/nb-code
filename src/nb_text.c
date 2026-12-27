@@ -24,6 +24,7 @@
 #include "nb_gfx.h"
 #include "nb_font.h"
 #include "nb_codec.h"
+#include "nb_fontrt.h"
 
 /* The generated arrays are static inside port/nbcode_font_data.c (a face this
  * size belongs in one translation unit), so the renderer reaches them THROUGH
@@ -47,6 +48,9 @@ int nb_text_rows(void)
 int nb_text_is_halfwidth(unsigned int cp)
 {
 	short g;
+
+	if (nb_fontrt_active())
+		return nb_fontrt_is_half(cp);
 	int x0, xw, first, rows, half = 1;
 	const unsigned short *bits;
 
@@ -168,6 +172,18 @@ void nb_text_decode(nb_text_decoded *d, const char *text, int len,
 						  &n);
 		}
 
+		if (nb_fontrt_active()) {
+			half = nb_fontrt_is_half(cp);
+			advance = half ? 8 : 16;
+			width = nb_fontrt_width(cp);
+			decode_add(d, cp, styles ? styles[i] : NB_HS_TEXT, i,
+				   frame, width, advance);
+			frame += half ? 1 : 2;
+			i += n;
+			if (d->truncated)
+				break;
+			continue;
+		}
 		glyph = nb_font_glyph(cp);
 		half = nb_text_is_halfwidth(cp);
 		advance = half ? nb_font_table.half_w : nb_font_table.cjk_w;
@@ -258,9 +274,12 @@ void nb_text_draw_decoded(const nb_text_decoded *d, int x, int y, int from_frame
 			nb_gfx_fill(px, y, fw * 8, nb_text_rows(), bg);
 		if (c->cp == ' ')
 			continue;
-		nb_text_glyph(px, y, nb_font_glyph(c->cp) >= 0
-				       ? nb_font_glyph(c->cp)
-				       : nb_font_glyph(0xFFFD), col);
+		if (nb_fontrt_active())
+			nb_fontrt_draw(px, y, c->cp, col);
+		else
+			nb_text_glyph(px, y, nb_font_glyph(c->cp) >= 0
+					       ? nb_font_glyph(c->cp)
+					       : nb_font_glyph(0xFFFD), col);
 	}
 }
 

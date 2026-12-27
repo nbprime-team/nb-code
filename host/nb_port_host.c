@@ -582,3 +582,15 @@ int nb_ime_rt_query(const char *pinyin, void *out, int max)
 {
 	(void)pinyin; (void)out; (void)max; return 0;
 }
+
+
+/* ---- the runtime font: not available in the host build ---------------- */
+char nb_cfg_font[64];
+int  nb_fontrt_open(const char *spec) { (void)spec; return -1; }
+void nb_fontrt_close(void) { }
+int  nb_fontrt_active(void) { return 0; }
+int  nb_fontrt_is_half(unsigned cp) { (void)cp; return 1; }
+int  nb_fontrt_width(unsigned cp) { (void)cp; return 8; }
+void nb_fontrt_draw(int x, int y, unsigned cp, nb_u32 colour)
+{ (void)x; (void)y; (void)cp; (void)colour; }
+const char *nb_fontrt_error(void) { return ""; }

@@ -24,6 +24,7 @@
 #include "nb_gfx.h"
 #include "nb_clip.h"
 #include "nb_port.h"
+#include "nb_fontrt.h"
 #include "nb_codec.h"
 
 /* the frame period: ~30 frames/s.  The screen only repaints when something
@@ -129,6 +130,15 @@ int nb_run_begin(void)
 
 	nb_ui_init(cfg);
 	nb_milestone("milestone: ui ready");
+
+	/* 可选字体（setting.json 的 "font"）：nbfont 模块，只收等宽 + 中英文 2:1 */
+	if (nb_cfg_font[0]) {
+		int frc = nb_fontrt_open(nb_cfg_font);
+
+		nb_log_num("font rt rc=", (unsigned)frc);
+		if (frc != 0)
+			nb_ui_message(nb_fontrt_error(), 1);
+	}
 
 	/* the input hook.  It is installed BEFORE the first frame, because the
 	 * user's first key press must not be lost; if it cannot be installed the
