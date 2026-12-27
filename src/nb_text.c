@@ -49,7 +49,7 @@ int nb_text_is_halfwidth(unsigned int cp)
 {
 	short g;
 
-	if (nb_fontrt_active())
+	if (nb_fontrt_active() && nb_fontrt_has(cp))
 		return nb_fontrt_is_half(cp);
 	int x0, xw, first, rows, half = 1;
 	const unsigned short *bits;
@@ -172,7 +172,7 @@ void nb_text_decode(nb_text_decoded *d, const char *text, int len,
 						  &n);
 		}
 
-		if (nb_fontrt_active()) {
+		if (nb_fontrt_active() && nb_fontrt_has(cp)) {
 			half = nb_fontrt_is_half(cp);
 			advance = half ? 8 : 16;
 			width = nb_fontrt_width(cp);
@@ -274,7 +274,7 @@ void nb_text_draw_decoded(const nb_text_decoded *d, int x, int y, int from_frame
 			nb_gfx_fill(px, y, fw * 8, nb_text_rows(), bg);
 		if (c->cp == ' ')
 			continue;
-		if (nb_fontrt_active())
+		if (nb_fontrt_active() && nb_fontrt_has(c->cp))
 			nb_fontrt_draw(px, y, c->cp, col);
 		else
 			nb_text_glyph(px, y, nb_font_glyph(c->cp) >= 0

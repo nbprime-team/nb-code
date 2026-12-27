@@ -40,6 +40,7 @@
 #include "nb_ui.h"
 #include "nb_port.h"
 #include "nb_host.h"
+#include "nb_term.h"
 #include "nbcode_font_data.h"
 
 static int failures;
@@ -2162,6 +2163,25 @@ static void test_panels(void)
 	check("panel: ... with the line on the glass",
 	      caret_row() >= NB_BODY_TOP && caret_row() + 16 <= NB_BODY_BOT,
 	      fmt("caret row=%d", caret_row()));
+
+	/* THE MENU IS TALLER THAN THE PAGE NOW (12 rows: 输入法 / 终端 were
+	 * appended; 10 fit).  It scrolls so the last rows are reachable -- the
+	 * report was "the 终端 row is pushed off the page, cannot tap it". */
+	{
+		int k;
+
+		tap(NB_SCREEN_W - 10, 8);
+		check("menu: opens for the scroll check",
+		      nb_ui_overlay() == NB_OVER_MENU, "");
+		for (k = 0; k < 11; k++)
+			feed_key(0x05);			/* DOWN */
+		feed_key(0x0D);				/* ENTER: 终端 */
+		check("menu: the last row is reachable by scrolling",
+		      u->mode == NB_MODE_TERM, "");
+		nb_term_key(NB_KEY_ESC, 0);
+		check("menu: esc leaves the terminal",
+		      u->mode == NB_MODE_EDITOR, "");
+	}
 
 	/* save, through the menu */
 	nb_buf_goto(b, 1, 0);

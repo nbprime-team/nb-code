@@ -171,7 +171,7 @@ static void term_run(char *line)
 		if (!line[0] || nb_strcmp(line, "exit") == 0 ||
 		    nb_strcmp(line, "quit") == 0) {
 			lua_repl = 0;
-			nb_term_rt_lua_close();
+			nb_term_rt_lua_release();
 			return;
 		}
 		rc = nb_term_rt_lua(line, 1, out, sizeof out);
@@ -303,6 +303,7 @@ static void term_run(char *line)
 			rc = nb_term_rt_lua(p, 0, out, sizeof out);
 			term_puts(out);
 			term_puts("\n");
+			nb_term_rt_lua_release();
 			if (rc != 0) {
 				term_puts("lua rc=");
 				term_num(rc);
@@ -326,6 +327,7 @@ static void term_run(char *line)
 			}
 			rc = nb_term_rt_lua(src, 0, out, sizeof out);
 			nb_free(src);
+			nb_term_rt_lua_release();
 			term_puts(out);
 			term_puts("\n");
 			if (rc != 0) {
@@ -364,6 +366,7 @@ static void term_run(char *line)
 				nb_str_append(opath, sizeof opath, ".elf");
 		}
 		rc = nb_term_rt_tcc(path, opath, entry, out, sizeof out);
+		nb_term_rt_tcc_release();
 		term_puts(out);
 		if (rc == 0) {
 			term_puts("ok: ");
@@ -505,7 +508,7 @@ void nb_term_key(int what, int ch)
 	case NB_KEY_ESC:
 		if (lua_repl) {
 			lua_repl = 0;
-			nb_term_rt_lua_close();
+			nb_term_rt_lua_release();
 		} else {
 			nb_term_leave();
 		}

@@ -16,6 +16,7 @@
 int  nb_fontrt_open(const char *spec);	/* 0 = 装好了；-1/-2 = 失败 */
 void nb_fontrt_close(void);
 int  nb_fontrt_active(void);
+int  nb_fontrt_has(unsigned cp);	/* 这个字体有该字形？没有就回落内置 */
 int  nb_fontrt_is_half(unsigned cp);	/* 1 = 8 px 半格 */
 int  nb_fontrt_width(unsigned cp);	/* 8 或 16 */
 void nb_fontrt_draw(int x, int y, unsigned cp, nb_u32 colour);

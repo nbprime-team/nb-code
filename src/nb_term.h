@@ -28,6 +28,9 @@ int  nb_term_rt_ls(const char *path, char *out, unsigned cap);
  * The Lua state is kept between calls; nb_term_rt_lua_close() ends it. */
 int  nb_term_rt_lua(const char *line, int is_expr, char *out, unsigned cap);
 void nb_term_rt_lua_close(void);
+void nb_term_rt_lua_release(void);	/* 状态 + nblua 模块 */
+void nb_term_rt_tcc_release(void);	/* nbtcc 模块（418 KB） */
+void nb_term_rt_close(void);		/* 退出时全放掉 */
 /* compile src_path with TCC into out_path; errors into msg */
 int  nb_term_rt_tcc(const char *src_path, const char *out_path,
                     const char *entry, char *msg, unsigned cap);

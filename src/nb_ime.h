@@ -26,5 +26,6 @@ int  nb_ime_touch(int action, int x, int y);	/* 1 = 这次触摸被吃了 */
 /* ---- runtime (port/nb_ime_rt.c) ---- */
 int  nb_ime_rt_query(const char *pinyin, nb_ime_cand *out, int max);
 int  nb_ime_rt_open(void);		/* 0 = 词典 + 模块就绪 */
+void nb_ime_rt_close(void);		/* 退出时放掉词典（222 KB） */
 
 #endif /* NB_IME_H */

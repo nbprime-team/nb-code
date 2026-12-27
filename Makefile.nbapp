@@ -34,3 +34,8 @@ $(DIR)/setting.json: setting.json | dir
 all: $(DIR)/samples
 $(DIR)/samples: samples | dir
 	cp -a samples $(DIR)/samples
+
+# TCC 编译要的头文件（stdio.h/string.h/stdlib.h/stdint.h）随应用走
+all: $(DIR)/include
+$(DIR)/include: include | dir
+	cp -a include $(DIR)/include

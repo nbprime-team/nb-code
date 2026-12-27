@@ -685,6 +685,7 @@ static const char *const *menu_items;
 static const int *menu_actions;
 static const char *menu_title;
 static int menu_n;
+static int menu_first;		/* 第一行（滚动时 > 0） */
 
 void nb_ui_menu_open(const char *title, const char *const *items,
 		     const int *actions, int n)
@@ -697,6 +698,7 @@ void nb_ui_menu_open(const char *title, const char *const *items,
 	menu_items = items;
 	menu_actions = actions;
 	menu_n = n;
+	menu_first = 0;
 	u->menu_cursor = 0;
 	nb_ui_overlay_open(NB_OVER_MENU);
 }
@@ -706,9 +708,24 @@ int nb_ui_menu_active(void)
 	return over == NB_OVER_MENU;
 }
 
+static int menu_top(void)
+{
+	return MENU_Y + (menu_title ? 18 : 0);
+}
+
+static int menu_visible(void)
+{
+	int vis = (NB_SCREEN_H - menu_top() - 2) / MENU_ROW;
+
+	return vis < 1 ? 1 : vis;
+}
+
 static int menu_height(void)
 {
-	return MENU_ROW * menu_n + (menu_title ? 18 : 4);
+	int vis = menu_visible();
+	int n = menu_n < vis ? menu_n : vis;
+
+	return MENU_ROW * n + (menu_title ? 18 : 4);
 }
 
 /* the icon in the header: the hit box is the whole right hand end of the bar */
@@ -729,25 +746,44 @@ void nb_ui_menu_icon_draw(void)
 static void menu_draw(void)
 {
 	nb_ui *u = nb_ui_get();
-	int h = menu_height();
-	int top = MENU_Y + (menu_title ? 18 : 0);
+	int top = menu_top();
+	int vis = menu_visible();
+	int n = menu_n < vis ? menu_n : vis;
+	int h = MENU_ROW * n + (menu_title ? 18 : 4);
 	int i;
 
+	/* 滚动：光标所在行一定在屏上（菜单项多于能放下的行数时） */
+	if (menu_n > vis) {
+		if (u->menu_cursor < menu_first)
+			menu_first = u->menu_cursor;
+		if (u->menu_cursor >= menu_first + vis)
+			menu_first = u->menu_cursor - vis + 1;
+	} else {
+		menu_first = 0;
+	}
 	nb_ui_panel(MENU_X, MENU_Y, MENU_W, h);
 	if (menu_title)
 		nb_ui_puts(MENU_X + 8, MENU_Y + 3, menu_title, u->th->muted);
-	for (i = 0; i < menu_n; i++) {
+	for (i = 0; i < n; i++) {
+		int mi = menu_first + i;
 		int y = top + i * MENU_ROW;
 
-		if (i == u->menu_cursor) {
+		if (mi == u->menu_cursor) {
 			nb_gfx_fill(MENU_X + 2, y, MENU_W - 4, MENU_ROW,
 				    u->th->sel_bg);
 			nb_gfx_fill(MENU_X + 2, y, 2, MENU_ROW,
 				    u->th->accent);
 		}
-		nb_ui_puts(MENU_X + 10, y + 2, menu_items[i],
-			   i == u->menu_cursor ? u->th->sel_fg : u->th->text);
+		nb_ui_puts(MENU_X + 10, y + 2, menu_items[mi],
+			   mi == u->menu_cursor ? u->th->sel_fg : u->th->text);
 	}
+	/* 还有没画出来的：上下各给一个小横条 */
+	if (menu_first > 0)
+		nb_gfx_fill(MENU_X + MENU_W - 16, MENU_Y + 2, 10, 2,
+			    u->th->accent);
+	if (menu_first + vis < menu_n)
+		nb_gfx_fill(MENU_X + MENU_W - 16,
+			    MENU_Y + h - 5, 10, 2, u->th->accent);
 }
 
 static void menu_choose(int item)
@@ -764,14 +800,17 @@ static void menu_choose(int item)
 /* the row under a point, or -1 */
 static int menu_row_at(int x, int y)
 {
-	int top = MENU_Y + (menu_title ? 18 : 0);
+	int top = menu_top();
+	int vis = menu_visible();
 
 	if (x < MENU_X || x >= MENU_X + MENU_W || y < top)
 		return -1;
 	{
-		int row = (y - top) / MENU_ROW;
+		int row = (y - top) / MENU_ROW + menu_first;
 
-		return (row >= 0 && row < menu_n) ? row : -1;
+		if (row < 0 || row >= menu_n || row >= menu_first + vis)
+			return -1;
+		return row;
 	}
 }
 

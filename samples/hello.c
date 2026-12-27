@@ -1,6 +1,6 @@
 /* hello.c -- open this once to see nbCode's highlighting.
  *
- * Keys:  F6 shows them all.  F3 saves, F2 undoes, F1 is the file list.
+ * Keys: MENU opens the menu (save / undo / clipboard / find / 输入法 / 终端).
  * The editor is the real thing: cursor, undo, GB2312 and UTF-8 both work.
  */
 #include <stdio.h>

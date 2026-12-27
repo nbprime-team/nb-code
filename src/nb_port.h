@@ -113,6 +113,7 @@ void nb_sleep(int ms);			/* yield: the firmware needs it */
  * time the frame loop and to put a real time in the status bar.  Returns Unix
  * seconds, or -1 when the machine does not answer. */
 long nb_time_now(void);
+uint32_t nb_millis(void);	/* 上电以来的毫秒（计时用；nbapp 的） */
 
 /* ---------------------------------------------------------------------------
  * the debug console ring: nbCode's stdout.  The launcher polls it while the

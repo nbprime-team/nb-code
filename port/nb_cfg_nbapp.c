@@ -366,6 +366,7 @@ int nb_cfg_load(nb_config *c, const char *dir)
 {
 	static const char *defs[3] = { 0, "C:\\DATA", "C:\\" };
 	int i, n;
+	unsigned t0 = nb_millis();
 
 	(void)dir;
 	nb_cfg_defaults(c);
@@ -409,6 +410,7 @@ int nb_cfg_load(nb_config *c, const char *dir)
 	n = c->nfiles;
 	nb_log_num("cfg: files=", (unsigned)n);
 	nb_log_num("cfg: dirs=", (unsigned)c->ndirs);
+	nb_log_num("cfg scan ms=", nb_millis() - t0);
 	return 1;
 }
 

@@ -20,6 +20,7 @@ static nb_lib g_lib;
 static int g_ok;
 static int (*p_open)(const void *, unsigned);
 static int (*p_query)(const char *, sc_cand *, int);
+static void (*p_close)(void);
 static void *g_dict;
 static unsigned g_dict_size;
 
@@ -35,6 +36,7 @@ int nb_ime_rt_open(void)
 		return -1;
 	p_open = (int (*)(const void *, unsigned))nb_lib_entry(&g_lib, 1);
 	p_query = (int (*)(const char *, sc_cand *, int))nb_lib_entry(&g_lib, 3);
+	p_close = (void (*)(void))nb_lib_entry(&g_lib, 2);
 	if (!p_open || !p_query)
 		return -1;
 	f = nb_res_open("sc-dict", NBL_VER(1, 0), "dict.bin", "rb");
@@ -87,4 +89,22 @@ int nb_ime_rt_query(const char *pinyin, nb_ime_cand *out, int max)
 		out[i].consumed = tmp[i].consumed;
 	}
 	return n;
+}
+
+void nb_ime_rt_close(void)
+{
+	if (g_ok && p_close)
+		p_close();
+	if (g_ok)
+		nb_lib_close(&g_lib);
+	g_lib.base = 0;
+	g_ok = 0;
+	p_open = 0;
+	p_query = 0;
+	p_close = 0;
+	if (g_dict) {
+		nb_free(g_dict);
+		g_dict = 0;
+	}
+	g_dict_size = 0;
 }

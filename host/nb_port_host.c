@@ -567,6 +567,9 @@ int nb_term_rt_lua(const char *line, int is_expr, char *out, unsigned cap)
 	(void)line; (void)is_expr; (void)out; (void)cap; return -1;
 }
 void nb_term_rt_lua_close(void) { }
+void nb_term_rt_lua_release(void) { }
+void nb_term_rt_tcc_release(void) { }
+void nb_term_rt_close(void) { }
 int nb_term_rt_tcc(const char *s, const char *o, const char *e, char *m, unsigned c)
 {
 	(void)s; (void)o; (void)e; (void)m; (void)c; return -1;
@@ -578,6 +581,7 @@ int nb_term_rt_run(const char *p, char *out, unsigned cap)
 
 /* ---- the IME runtime: no dictionary on the host ------------------------- */
 int nb_ime_rt_open(void) { return -1; }
+void nb_ime_rt_close(void) { }
 int nb_ime_rt_query(const char *pinyin, void *out, int max)
 {
 	(void)pinyin; (void)out; (void)max; return 0;
@@ -589,8 +593,11 @@ char nb_cfg_font[64];
 int  nb_fontrt_open(const char *spec) { (void)spec; return -1; }
 void nb_fontrt_close(void) { }
 int  nb_fontrt_active(void) { return 0; }
+int  nb_fontrt_has(unsigned cp) { (void)cp; return 0; }
 int  nb_fontrt_is_half(unsigned cp) { (void)cp; return 1; }
 int  nb_fontrt_width(unsigned cp) { (void)cp; return 8; }
 void nb_fontrt_draw(int x, int y, unsigned cp, nb_u32 colour)
 { (void)x; (void)y; (void)cp; (void)colour; }
 const char *nb_fontrt_error(void) { return ""; }
+
+uint32_t nb_millis(void) { return 0; }

@@ -182,6 +182,7 @@ static int (*p_tcc_sethost)(const tcc_host *);
 static int (*p_tcc_compile)(const char *, const char *, const char *,
 			    const char *const *, int);
 static const char *(*p_tcc_err)(void);
+static void (*p_tcc_release)(void);
 
 static unsigned h_alloc_size(void *p) { return (unsigned)nb_alloc_size(p); }
 
@@ -197,6 +198,7 @@ static int tcc_ensure(void)
 	p_tcc_compile = (int (*)(const char *, const char *, const char *,
 				 const char *const *, int))nb_lib_entry(&g_tcclib, 2);
 	p_tcc_err = (const char *(*)(void))nb_lib_entry(&g_tcclib, 3);
+	p_tcc_release = (void (*)(void))nb_lib_entry(&g_tcclib, 4);
 	if (!p_tcc_sethost || !p_tcc_compile || !p_tcc_err)
 		return -1;
 	if (p_tcc_sethost(&g_thost) != 0)
@@ -212,7 +214,7 @@ int nb_term_rt_tcc(const char *src_path, const char *out_path,
 					    "rt_aeabi.o", "rt_math.o" };
 	char rtp[4][128];
 	const char *files[4];
-	char opts[64];
+	char opts[160];
 	char *src;
 	int len = 0, i, nf = 0, rc, k = 0;
 
@@ -237,6 +239,19 @@ int nb_term_rt_tcc(const char *src_path, const char *out_path,
 		}
 		for (i = 0; entry && entry[i] && k < (int)sizeof opts - 1; i++)
 			opts[k++] = entry[i];
+		/* 头文件随应用走：-I<app>\include（stdio.h / string.h / stdlib.h） */
+		{
+			const char *ad = nb_app_dir();
+			const char *suf = " -I";
+			const char *inc = "\\include";
+
+			for (i = 0; suf[i] && k < (int)sizeof opts - 1; i++)
+				opts[k++] = suf[i];
+			for (i = 0; ad && ad[i] && k < (int)sizeof opts - 1; i++)
+				opts[k++] = ad[i];
+			for (i = 0; inc[i] && k < (int)sizeof opts - 1; i++)
+				opts[k++] = inc[i];
+		}
 		opts[k] = 0;
 	}
 	for (i = 0; i < 4; i++) {
@@ -290,4 +305,45 @@ int nb_term_rt_run(const char *elf_path, char *out, unsigned cap)
 	nb_free(mem);
 	(void)rc;
 	return 0;
+}
+
+/* 用完就把模块放掉：nbtcc 418 KB、nblua 138 KB，占着 arena 的很大一块。
+ * （Shell 也是每条命令 release_tcc/release_lua；不还就会把 arena 顶满，
+ *  顶满了 nb_alloc 回落固件堆 -> 退出时 nb_leak_bytes != 0 -> returned 199） */
+void nb_term_rt_lua_release(void)
+{
+	if (g_lua) {
+		p_lua_close(g_lua);
+		g_lua = 0;
+	}
+	if (g_lualib_ok)
+		nb_lib_close(&g_lualib);
+	g_lualib_ok = 0;
+	g_lualib.base = 0;
+	p_lua_open = 0;
+	p_lua_close = 0;
+	p_lua_run = 0;
+	p_lua_err = 0;
+	p_lua_setout = 0;
+	p_lua_eval = 0;
+}
+
+void nb_term_rt_tcc_release(void)
+{
+	if (g_tcc_ok && p_tcc_release)
+		p_tcc_release();
+	if (g_tcc_ok)
+		nb_lib_close(&g_tcclib);
+	g_tcc_ok = 0;
+	g_tcclib.base = 0;
+	p_tcc_sethost = 0;
+	p_tcc_compile = 0;
+	p_tcc_err = 0;
+	p_tcc_release = 0;
+}
+
+void nb_term_rt_close(void)
+{
+	nb_term_rt_lua_release();
+	nb_term_rt_tcc_release();
 }

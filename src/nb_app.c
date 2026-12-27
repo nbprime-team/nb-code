@@ -25,6 +25,8 @@
 #include "nb_clip.h"
 #include "nb_port.h"
 #include "nb_fontrt.h"
+#include "nb_ime.h"
+#include "nb_term.h"
 #include "nb_codec.h"
 
 /* the frame period: ~30 frames/s.  The screen only repaints when something
@@ -75,7 +77,9 @@ int nb_run_begin(void)
 	 * (or a user who copied the image without it) is exactly the case where a
 	 * black screen would be worst.  Without a path the milestones go nowhere,
 	 * but the launcher's own log still records what the launcher did. */
+	{ unsigned t0 = nb_millis();
 	have_cfg = nb_cfg_load(&nb_cfg_instance, nb_cfg_dir_hint());
+	nb_log_num("t cfg ms=", nb_millis() - t0); }
 	cfg = nb_config_get();
 	if (cfg->logpath[0])
 		nb_set_logpath(cfg->logpath);
@@ -130,6 +134,7 @@ int nb_run_begin(void)
 
 	nb_ui_init(cfg);
 	nb_milestone("milestone: ui ready");
+	nb_log_num("t ui ms=", nb_millis());
 
 	/* 可选字体（setting.json 的 "font"）：nbfont 模块，只收等宽 + 中英文 2:1 */
 	if (nb_cfg_font[0]) {
@@ -259,6 +264,11 @@ void nb_run_end(int status)
 	nb_milestone("milestone: exiting");
 	nb_input_remove();
 	nb_milestone("milestone: disarmed (the launcher puts the slot back)");
+	/* v2 的资源：可选字体、拼音词典、终端模块 —— 不还就会在退出时
+	 * nb_leak_bytes != 0（装载器打印 returned 199） */
+	nb_term_rt_close();
+	nb_ime_rt_close();
+	nb_fontrt_close();
 	nb_ui_free();
 	nb_screen_free();
 	nb_milestone("milestone: buffers freed");
