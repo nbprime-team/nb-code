@@ -32,7 +32,7 @@ int nb_file_read(void *fh, char *buf, int len);
 int nb_file_write(void *fh, const char *buf, int len);
 int nb_file_close(void *fh);
 int nb_file_size(const char *path);
-int nb_file_remove(const char *path);
+int nb_file_delete(const char *path);	/* 1 = 删掉了 */
 
 /* Read a whole file (NB_FILE_MAX cap).  Returns a malloc'd buffer and sets
  * *len, or NULL; *err receives a short reason for the status bar. */

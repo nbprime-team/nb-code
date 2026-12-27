@@ -134,7 +134,7 @@ static void finish(int answer)
 				}
 			}
 			nb_str_append(path, sizeof(path), u->prompt_text);
-			if (nb_file_remove(path))
+			if (nb_file_delete(path))
 				nb_ui_message("已删除", 0);
 			else
 				nb_ui_message("删除失败", 2);

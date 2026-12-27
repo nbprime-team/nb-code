@@ -22,6 +22,8 @@
 #ifndef NB_COMMON_H
 #define NB_COMMON_H
 
+#include <stdint.h>   /* uint32_t：和 nbapp.h 的 nb_alloc(uint32_t) 同型 */
+
 /* ---------------------------------------------------------------------------
  * fixed width types (there is no <stdint.h>: the device build is freestanding
  * and the host tests must agree with it bit for bit)
@@ -41,8 +43,8 @@ typedef signed int nb_s32;
  * way, which is what makes "no leak on repeated runs" a property the emulator
  * tests can actually measure.
  * ------------------------------------------------------------------------- */
-void *nb_alloc(unsigned int bytes);
-void *nb_realloc(void *p, unsigned int bytes);
+void *nb_alloc(uint32_t bytes);
+void *nb_realloc(void *p, uint32_t bytes);
 void nb_free(void *p);
 void *nb_memcpy(void *dst, const void *src, unsigned int n);
 void *nb_memset(void *dst, int c, unsigned int n);

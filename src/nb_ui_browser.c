@@ -602,7 +602,7 @@ static void rename_selected(const char *name)
 		return;
 	}
 	nb_free(raw);
-	nb_file_remove(from);
+	nb_file_delete(from);
 	u->count = nb_file_count();
 	nb_ui_message("已重命名", 0);
 	u->dirty = 1;

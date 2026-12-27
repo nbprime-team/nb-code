@@ -1,0 +1,25 @@
+# nbCode -- 构建到 nbapp SDK 上（第一版：原功能）。
+#
+#   make -f Makefile.nbapp            -> build/nbCode.hpappdir/
+#
+# 与旧 Makefile 的差别：不再有自己的入口 nb_entry / 链接脚本 / 输入钩子 /
+# LCD 结构体 —— 那些由 nbapp SDK 提供（见 ../toolchain/sdk）。
+APP     := nbCode
+SDK     ?= ../toolchain
+ARENA   := 2097152
+LOG     ?= 0
+
+CORE_SRCS := src/nb_buffer.c src/nb_codec.c src/nb_font.c src/nb_highlight.c \
+             src/nb_text.c src/nb_gfx.c src/nb_util.c src/nb_ui.c \
+             src/nb_ui_draw.c src/nb_ui_browser.c src/nb_ui_editor.c \
+             src/nb_ui_prompt.c src/nb_ui_overlay.c src/nb_complete.c \
+             src/nb_fold.c src/nb_clip.c src/nb_find.c src/nb_hex.c \
+             src/nb_keymap.c src/nb_app.c src/nb_list.c
+
+PORT_SRCS := port/nb_port_nbapp.c port/nb_file_nbapp.c port/nb_cfg_nbapp.c \
+             port/nbcode_font_data.c
+
+SRCS      := $(CORE_SRCS) $(PORT_SRCS)
+EXTRA_CFLAGS := -I src -I port
+
+include $(SDK)/templates/nbapp.mk

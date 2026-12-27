@@ -250,7 +250,7 @@ int nb_file_size(const char *path)
 	return (int)n;
 }
 
-int nb_file_remove(const char *path)
+int nb_file_delete(const char *path)
 {
 	return remove(host_path(path)) == 0;
 }
