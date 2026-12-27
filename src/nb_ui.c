@@ -14,6 +14,7 @@
 #include "nb_ui.h"
 #include "nb_port.h"
 #include "nb_term.h"
+#include "nb_ime.h"
 
 static nb_ui state;
 
@@ -121,6 +122,8 @@ void nb_ui_draw(void)
 	nb_ui_overlay_draw();
 	if (u->prompt != NB_PROMPT_NONE)
 		nb_ui_prompt_draw();
+	if (nb_ime_active())
+		nb_ime_draw();
 	nb_screen_present();
 	u->dirty = 0;
 	u->frames++;
@@ -292,6 +295,11 @@ void nb_ui_key(const nb_event *ev)
 			return;
 		}
 	}
+	if (nb_ime_active()) {
+		nb_ime_key(m.what, m.what == NB_KEY_CHAR ? m.ch[0] : 0);
+		u->dirty = 1;
+		return;
+	}
 	/* a panel over the editor eats it too (it draws over the text, so a key
 	 * that reached the editor would edit something the user cannot see) */
 	if (nb_ui_overlay_key(m.what,
@@ -413,6 +421,10 @@ void nb_ui_touch(const nb_event *ev)
 		u->touch_down = 0;
 		u->touch_moved = 1;
 		u->touch_eaten = 1;
+		return;
+	}
+	if (nb_ime_active()) {
+		nb_ime_touch(ev->action, ev->x, ev->y);
 		return;
 	}
 	if (nb_ui_overlay_touch(ev->action, ev->x, ev->y))

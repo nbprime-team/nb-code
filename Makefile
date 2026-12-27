@@ -70,7 +70,7 @@ CORE_SRCS := $(TOPDIR)/src/nb_buffer.c $(TOPDIR)/src/nb_codec.c \
              $(TOPDIR)/src/nb_fold.c $(TOPDIR)/src/nb_clip.c \
              $(TOPDIR)/src/nb_find.c $(TOPDIR)/src/nb_hex.c \
              $(TOPDIR)/src/nb_keymap.c $(TOPDIR)/src/nb_app.c \
-             $(TOPDIR)/src/nb_list.c $(TOPDIR)/src/nb_term.c
+             $(TOPDIR)/src/nb_list.c $(TOPDIR)/src/nb_term.c $(TOPDIR)/src/nb_ime.c
 
 PORT_SRCS := $(TOPDIR)/port/nb_fw.c $(TOPDIR)/port/nb_cfgfile.c \
              $(TOPDIR)/port/nb_file.c $(TOPDIR)/port/nb_screen.c \

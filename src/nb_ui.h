@@ -491,7 +491,8 @@ enum {
 	NB_MENU_REFRESH,
 	/* the workspace picker */
 	NB_MENU_ENTER,
-	NB_MENU_TERM
+	NB_MENU_TERM,
+	NB_MENU_IME
 };
 
 /* open the popup with `items` (action ids in `actions`) and select the first */

@@ -575,3 +575,10 @@ int nb_term_rt_run(const char *p, char *out, unsigned cap)
 {
 	(void)p; (void)out; (void)cap; return -1;
 }
+
+/* ---- the IME runtime: no dictionary on the host ------------------------- */
+int nb_ime_rt_open(void) { return -1; }
+int nb_ime_rt_query(const char *pinyin, void *out, int max)
+{
+	(void)pinyin; (void)out; (void)max; return 0;
+}
