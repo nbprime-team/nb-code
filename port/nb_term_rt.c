@@ -1,0 +1,293 @@
+/*
+ * nb_term_rt.c -- 终端的运行时（nbapp SDK 这一侧）：
+ *   ls           —— nb_dir_*
+ *   lua          —— nblua 模块（nblua_open/eval/run/last_error/set_output）
+ *   tcc / run    —— nbtcc 模块 + elfrun（nb_elfrun.c）
+ * nb_term.c 是纯屏幕；这里才 include <nbapp.h>。
+ */
+#include "nb_common.h"
+#include "nb_port.h"
+#include "nb_term.h"
+#include "nb_elfrun.h"
+
+#undef NB_BLACK
+#undef NB_WHITE
+#include <nbapp.h>
+#include <nbapp_diag.h>
+
+static void rt_copy(char *dst, unsigned cap, const char *src)
+{
+	unsigned i = 0;
+
+	if (!cap)
+		return;
+	while (src && src[i] && i + 1 < cap) {
+		dst[i] = src[i];
+		i++;
+	}
+	dst[i] = 0;
+}
+
+/* ---- ls ---------------------------------------------------------------- */
+
+int nb_term_rt_ls(const char *path, char *out, unsigned cap)
+{
+	nb_dir d;
+	char name[128];
+	unsigned size;
+	int isdir;
+	unsigned n = 0;
+
+	if (!out || cap < 8)
+		return -1;
+	out[0] = 0;
+	if (!path || !nb_dir_open(&d, path))
+		return -1;
+	while (nb_dir_next(&d, name, (unsigned)sizeof name, &size, &isdir)) {
+		unsigned k = 0;
+
+		if (n + 24 >= cap)
+			break;
+		out[n++] = isdir ? 'd' : '-';
+		out[n++] = ' ';
+		while (name[k] && n + 12 < cap)
+			out[n++] = name[k++];
+		if (!isdir) {
+			char b[16];
+			int j = 0, v = (int)size;
+
+			nb_fmt_int(b, sizeof b, v);
+			out[n++] = ' ';
+			out[n++] = ' ';
+			out[n++] = ' ';
+			for (j = 0; b[j] && n + 2 < cap; ++j)
+				out[n++] = b[j];
+		}
+		out[n++] = '\n';
+	}
+	nb_dir_close(&d);
+	out[n] = 0;
+	return (int)n;
+}
+
+/* ---- lua --------------------------------------------------------------- */
+
+typedef struct lua_mem {
+	void *(*alloc)(unsigned);
+	void (*free)(void *);
+	void *(*realloc)(void *, unsigned);
+} lua_mem;
+
+static nb_lib g_lualib;
+static int g_lualib_ok;
+static void *g_lua;			/* nblua * */
+static char g_lua_out[1024];
+static unsigned g_lua_n;
+static lua_mem g_lua_mem;		/* nblua keeps the pointer: static, not stack */
+
+static void *(*p_lua_open)(const lua_mem *, unsigned);
+static void (*p_lua_close)(void *);
+static int (*p_lua_run)(void *, const char *, const char *);
+static const char *(*p_lua_err)(void *);
+static void (*p_lua_setout)(void (*)(const char *, unsigned));
+static int (*p_lua_eval)(void *, const char *);
+
+static void *l_alloc(unsigned n) { return nb_alloc(n); }
+static void l_free(void *p) { nb_free(p); }
+static void *l_realloc(void *p, unsigned n) { return nb_realloc(p, n); }
+
+static void lua_sink(const char *s, unsigned n)
+{
+	unsigned i;
+
+	for (i = 0; i < n && g_lua_n + 1 < sizeof g_lua_out; i++)
+		g_lua_out[g_lua_n++] = s[i];
+	g_lua_out[g_lua_n] = 0;
+}
+
+static int lua_ensure(void)
+{
+	if (g_lua)
+		return 0;
+	if (!g_lualib_ok) {
+		if (nb_lib_open_req(&g_lualib, "nblua.nbl", NBL_VER(1, 0)) != NB_LIB_OK)
+			return -1;
+		p_lua_open = (void *(*)(const lua_mem *, unsigned))nb_lib_entry(&g_lualib, 0);
+		p_lua_close = (void (*)(void *))nb_lib_entry(&g_lualib, 1);
+		p_lua_run = (int (*)(void *, const char *, const char *))nb_lib_entry(&g_lualib, 2);
+		p_lua_err = (const char *(*)(void *))nb_lib_entry(&g_lualib, 3);
+		p_lua_setout = (void (*)(void (*)(const char *, unsigned)))nb_lib_entry(&g_lualib, 5);
+		p_lua_eval = (int (*)(void *, const char *))nb_lib_entry(&g_lualib, 6);
+		if (!p_lua_open || !p_lua_close || !p_lua_run || !p_lua_err ||
+		    !p_lua_setout || !p_lua_eval)
+			return -1;
+		g_lualib_ok = 1;
+	}
+	g_lua_mem.alloc = l_alloc;
+	g_lua_mem.free = l_free;
+	g_lua_mem.realloc = l_realloc;
+	p_lua_setout(lua_sink);
+	g_lua = p_lua_open(&g_lua_mem, 262144);
+	return g_lua ? 0 : -1;
+}
+
+int nb_term_rt_lua(const char *line, int is_expr, char *out, unsigned cap)
+{
+	int rc;
+
+	if (cap)
+		out[0] = 0;
+	if (lua_ensure() != 0) {
+		rt_copy(out, cap, "无法装载 nblua 模块 (C:\\nblibs\\nblua\\...)");
+		return -1;
+	}
+	g_lua_n = 0;
+	g_lua_out[0] = 0;
+	rc = is_expr ? p_lua_eval(g_lua, line)
+		     : p_lua_run(g_lua, line, "=term");
+	if (rc != 0) {
+		const char *e = p_lua_err(g_lua);
+
+		if (e && e[0]) {
+			rt_copy(out, cap, e);
+			return rc;
+		}
+	}
+	rt_copy(out, cap, g_lua_out);
+	return rc;
+}
+
+void nb_term_rt_lua_close(void)
+{
+	if (g_lua) {
+		p_lua_close(g_lua);
+		g_lua = 0;
+	}
+}
+
+/* ---- tcc --------------------------------------------------------------- */
+
+typedef struct tcc_host {
+	unsigned abi;
+	void *(*alloc)(unsigned);
+	void (*free)(void *);
+	void *(*realloc)(void *, unsigned);
+	unsigned (*alloc_size)(void *);
+	void (*log)(const char *);
+} tcc_host;
+
+static nb_lib g_tcclib;
+static int g_tcc_ok;
+static int (*p_tcc_sethost)(const tcc_host *);
+static int (*p_tcc_compile)(const char *, const char *, const char *,
+			    const char *const *, int);
+static const char *(*p_tcc_err)(void);
+
+static unsigned h_alloc_size(void *p) { return (unsigned)nb_alloc_size(p); }
+
+static tcc_host g_thost = { 1, l_alloc, l_free, l_realloc, h_alloc_size, 0 };
+
+static int tcc_ensure(void)
+{
+	if (g_tcc_ok)
+		return 0;
+	if (nb_lib_open_req(&g_tcclib, "nbtcc.nbl", NBL_VER(1, 0)) != NB_LIB_OK)
+		return -1;
+	p_tcc_sethost = (int (*)(const tcc_host *))nb_lib_entry(&g_tcclib, 1);
+	p_tcc_compile = (int (*)(const char *, const char *, const char *,
+				 const char *const *, int))nb_lib_entry(&g_tcclib, 2);
+	p_tcc_err = (const char *(*)(void))nb_lib_entry(&g_tcclib, 3);
+	if (!p_tcc_sethost || !p_tcc_compile || !p_tcc_err)
+		return -1;
+	if (p_tcc_sethost(&g_thost) != 0)
+		return -1;
+	g_tcc_ok = 1;
+	return 0;
+}
+
+int nb_term_rt_tcc(const char *src_path, const char *out_path,
+		   const char *entry, char *msg, unsigned cap)
+{
+	static const char *const rtn[4] = { "rt_core.o", "rt_svc.o",
+					    "rt_aeabi.o", "rt_math.o" };
+	char rtp[4][128];
+	const char *files[4];
+	char opts[64];
+	char *src;
+	int len = 0, i, nf = 0, rc, k = 0;
+
+	if (cap)
+		msg[0] = 0;
+	src = nb_file_slurp(src_path, &len, 0);
+	if (!src) {
+		rt_copy(msg, cap, "读不到源文件");
+		return -2;
+	}
+	if (tcc_ensure() != 0) {
+		nb_free(src);
+		rt_copy(msg, cap, "无法装载 nbtcc 模块 (C:\\nblibs\\nbtcc\\...)");
+		return -3;
+	}
+	{
+		const char *pre = "-nostdlib -shared -Wl,-e,";
+
+		while (pre[k] && k < (int)sizeof opts - 2) {
+			opts[k] = pre[k];
+			k++;
+		}
+		for (i = 0; entry && entry[i] && k < (int)sizeof opts - 1; i++)
+			opts[k++] = entry[i];
+		opts[k] = 0;
+	}
+	for (i = 0; i < 4; i++) {
+		if (nb_res_path("tcc-rt", NBL_VER(1, 0), rtn[i], rtp[i],
+				(unsigned)sizeof rtp[i]))
+			files[nf++] = rtp[i];
+	}
+	rc = p_tcc_compile(src, out_path, opts, files, nf);
+	if (rc != 0) {
+		const char *e = p_tcc_err();
+
+		rt_copy(msg, cap, e ? e : "compile failed");
+	}
+	nb_free(src);
+	return rc;
+}
+
+/* ---- run --------------------------------------------------------------- */
+
+int nb_term_rt_run(const char *elf_path, char *out, unsigned cap)
+{
+	unsigned char *img, *mem = 0;
+	unsigned memsz = 0, entry = 0;
+	int len = 0, lr, rc;
+
+	if (cap)
+		out[0] = 0;
+	img = (unsigned char *)nb_file_slurp(elf_path, &len, 0);
+	if (!img) {
+		rt_copy(out, cap, "读不到 ELF");
+		return -2;
+	}
+	lr = nb_elf_load(img, (unsigned)len, &mem, &memsz, &entry);
+	nb_free(img);
+	if (lr != 0) {
+		rt_copy(out, cap, "ELF 装载失败");
+		return -10 + lr;
+	}
+	{
+		int (*fn)(unsigned, unsigned) = (int (*)(unsigned, unsigned))entry;
+
+		rc = fn(0, 0);
+	}
+	{
+		const unsigned char *data = 0;
+		unsigned count = 0, ring = 0;
+
+		if (nb_elf_find_log(mem, memsz, &data, &count, &ring))
+			nb_elf_read_log(data, 32768, count, out, cap);
+	}
+	nb_free(mem);
+	(void)rc;
+	return 0;
+}

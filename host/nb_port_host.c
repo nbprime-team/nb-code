@@ -556,3 +556,22 @@ int nb_host_exit_status(void)
 {
 	return exit_status;
 }
+
+/* ---- the terminal's runtime: not available in the host build ------------- */
+int nb_term_rt_ls(const char *path, char *out, unsigned cap)
+{
+	(void)path; (void)out; (void)cap; return -1;
+}
+int nb_term_rt_lua(const char *line, int is_expr, char *out, unsigned cap)
+{
+	(void)line; (void)is_expr; (void)out; (void)cap; return -1;
+}
+void nb_term_rt_lua_close(void) { }
+int nb_term_rt_tcc(const char *s, const char *o, const char *e, char *m, unsigned c)
+{
+	(void)s; (void)o; (void)e; (void)m; (void)c; return -1;
+}
+int nb_term_rt_run(const char *p, char *out, unsigned cap)
+{
+	(void)p; (void)out; (void)cap; return -1;
+}

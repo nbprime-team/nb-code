@@ -52,6 +52,7 @@ typedef enum {
 	NB_MODE_BROWSER,		/* choose a file in it */
 	NB_MODE_EDITOR,
 	NB_MODE_HEX,			/* a file that is not text (nb_hex.c) */
+	NB_MODE_TERM,			/* the terminal page (nb_term.c) */
 	NB_MODE_QUIT
 } nb_mode;
 
@@ -489,7 +490,8 @@ enum {
 	NB_MENU_OPEN, NB_MENU_NEW_FILE, NB_MENU_RENAME, NB_MENU_DELETE,
 	NB_MENU_REFRESH,
 	/* the workspace picker */
-	NB_MENU_ENTER
+	NB_MENU_ENTER,
+	NB_MENU_TERM
 };
 
 /* open the popup with `items` (action ids in `actions`) and select the first */

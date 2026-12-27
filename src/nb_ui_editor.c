@@ -22,6 +22,7 @@
  * that did not change.
  */
 #include "nb_ui.h"
+#include "nb_term.h"
 #include "nb_clip.h"
 #include "nb_find.h"
 #include "nb_codec.h"
@@ -2777,12 +2778,12 @@ static int char_frames(nb_ui *u, int col, int *frame)
  * on their own keys (MENU, esc). */
 static const char *const editor_menu_items[] = {
 	"保存", "另存为", "撤销", "复制整行", "剪切整行", "剪切选区",
-	"剪贴板…", "全部替换…", "文件信息", "跳转…"
+	"剪贴板…", "全部替换…", "文件信息", "跳转…", "终端"
 };
 static const int editor_menu_actions[] = {
 	NB_MENU_SAVE, NB_MENU_SAVE_AS, NB_MENU_UNDO, NB_MENU_COPY_LINE,
 	NB_MENU_CUT_LINE, NB_MENU_CUT_SEL, NB_MENU_CLIP, NB_MENU_REPLACE_ALL,
-	NB_MENU_FILE_INFO, NB_MENU_GOTO
+	NB_MENU_FILE_INFO, NB_MENU_GOTO, NB_MENU_TERM
 };
 
 void nb_ui_editor_menu(void)
@@ -2818,6 +2819,9 @@ void nb_ui_editor_action(int action)
 		return;
 	case NB_MENU_FILE_INFO:
 		nb_ui_overlay_open(NB_OVER_INFO);
+		return;
+	case NB_MENU_TERM:
+		nb_term_enter();
 		return;
 	case NB_MENU_CLIP:
 		/* the same panel shift+MENU opens: the menu is how it is found */

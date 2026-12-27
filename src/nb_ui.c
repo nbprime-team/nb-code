@@ -13,6 +13,7 @@
 #include <stdio.h>
 #include "nb_ui.h"
 #include "nb_port.h"
+#include "nb_term.h"
 
 static nb_ui state;
 
@@ -108,6 +109,9 @@ void nb_ui_draw(void)
 		break;
 	case NB_MODE_HEX:
 		nb_hex_draw();
+		break;
+	case NB_MODE_TERM:
+		nb_term_draw();
 		break;
 	default:
 		break;
@@ -223,6 +227,8 @@ void nb_ui_key(const nb_event *ev)
 			nb_ui_editor_key(NB_KEY_ON, 0);
 		else if (u->mode == NB_MODE_HEX)
 			nb_hex_key(NB_KEY_ESC, 0);
+		else if (u->mode == NB_MODE_TERM)
+			nb_term_key(NB_KEY_ESC, 0);
 		else
 			u->mode = NB_MODE_QUIT;
 		u->dirty = 1;
@@ -322,6 +328,9 @@ void nb_ui_key(const nb_event *ev)
 	case NB_MODE_HEX:
 		nb_hex_key(m.what, m.what == NB_KEY_CHAR ? m.ch[0] : 0);
 		break;
+	case NB_MODE_TERM:
+		nb_term_key(m.what, m.what == NB_KEY_CHAR ? m.ch[0] : 0);
+		break;
 	default:
 		break;
 	}
@@ -412,6 +421,8 @@ void nb_ui_touch(const nb_event *ev)
 		nb_ui_editor_touch(ev->action, ev->x, ev->y);
 	else if (u->mode == NB_MODE_HEX)
 		nb_hex_touch(ev->action, ev->x, ev->y);
+	else if (u->mode == NB_MODE_TERM)
+		nb_term_touch(ev->action, ev->x, ev->y);
 	else if (u->mode == NB_MODE_BROWSER || u->mode == NB_MODE_WORKSPACE)
 		nb_ui_browser_touch(ev->action, ev->x, ev->y);
 }

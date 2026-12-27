@@ -22,6 +22,7 @@
  * workspace) still leaves the program usable.
  */
 #include "nb_ui.h"
+#include "nb_term.h"
 #include "nb_gfx.h"
 #include "nb_port.h"
 
@@ -522,11 +523,11 @@ void nb_ui_browser_after_delete(const char *name)
  * a snapshot: the browser cannot rename a file it has not read.
  * ------------------------------------------------------------------------- */
 static const char *const browser_menu_items[] = {
-	"打开", "新建文件", "重命名", "删除", "刷新"
+	"打开", "新建文件", "重命名", "删除", "刷新", "终端"
 };
 static const int browser_menu_actions[] = {
 	NB_MENU_OPEN, NB_MENU_NEW_FILE, NB_MENU_RENAME, NB_MENU_DELETE,
-	NB_MENU_REFRESH
+	NB_MENU_REFRESH, NB_MENU_TERM
 };
 
 void nb_ui_browser_menu(void)
@@ -634,6 +635,9 @@ void nb_ui_browser_action(int action)
 	case NB_MENU_REFRESH:
 		u->count = nb_file_count();
 		nb_ui_message("列表已刷新", 0);
+		break;
+	case NB_MENU_TERM:
+		nb_term_enter();
 		break;
 	default:
 		break;
