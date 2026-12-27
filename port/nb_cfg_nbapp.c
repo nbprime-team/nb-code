@@ -73,8 +73,14 @@ static void cfg_scan_dir(nb_config *c, int di, int depth)
 
 	if (di < 0 || di >= c->ndirs)
 		return;
-	if (!nb_dir_open(&d, c->names + c->dir[di].path))
+	if (!nb_dir_open(&d, c->names + c->dir[di].path)) {
 		return;
+	}
+	/* first/count 必须在「开始扫这个目录」的时候定：cfg_add_dir 那一刻的
+	 * c->nfiles 还会被父目录剩下的条目推走，拿那时侯的 first 会把父目录的
+	 * 条目当成这个子目录的（→ 递归死循环）。 */
+	c->dir[di].first = (unsigned short)c->nfiles;
+	c->dir[di].count = 0;
 	while (nb_dir_next(&d, name, (unsigned)sizeof(name), &size, &isdir)) {
 		int noff;
 
