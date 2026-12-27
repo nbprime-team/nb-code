@@ -1,11 +1,10 @@
 /*
  * nb_term.h -- the in-application terminal (a shell-like page).
  *
- * The page is a text screen with a prompt: built-in file commands and two
- * language commands.  `lua` runs Lua through the nblua module, `tcc` compiles C
- * with the nbtcc module (and `run` runs the produced ELF).  Those three touch
- * the nbapp SDK directly, so they live in port/nb_term_rt.c; this half is the
- * screen and the command line, testable on the host.
+ * 页面（屏幕缓冲、命令行、内置命令）在 nbterm 模块里（nb-package-index/
+ * src/libs/nbterm）：它不画屏、不读文件、不跑东西，全靠宿主回调。
+ * 这一半是宿主：进/出页面、把 nb_ui 的按键码转给模块、把模块的回调接到
+ * nb_ui_puts / nb_dir_* / nblua / nbtcc / elfrun（port/nb_term_rt.c）。
  */
 #ifndef NB_TERM_H
 #define NB_TERM_H
@@ -24,8 +23,27 @@ void nb_term_draw(void);
 void nb_term_key(int what, int ch);
 void nb_term_touch(int action, int x, int y);
 
-/* ---- runtime (port/nb_term_rt.c; host stubs in host/nb_port_host.c) ----
- * all return a status (0 = ok) and write text output into `out`. */
+/* ---- runtime (port/nb_term_rt.c; host stubs in host/nb_port_host.c) ---- */
+
+/* nbterm 模块：打开（装载 + bind 宿主表）；返回 0 = 好了 */
+int  nb_term_rt_open(void);
+void nb_term_rt_set_dir(const char *path);
+void nb_term_rt_key(int what, int ch);
+void nb_term_rt_exec(const char *cmd);
+void nb_term_rt_draw(int x, int y, int w, int h, unsigned fg, unsigned bg);
+const char *nb_term_rt_cwd(void);
+const char *nb_term_rt_prompt(void);
+int  nb_term_rt_repl(void);
+void nb_term_rt_mod_close(void);	/* 退出：放模块 + lua/tcc */
+
+/* 画字的三个回调（port/nb_term_cb.c：那里能 include nb_ui.h —— nbapp.h 和
+ * nb_ui.h 都定义了 NB_KEY_*，一个文件里不能同时含） */
+void nb_term_cb_fill(void *ctx, int x, int y, int w, int h, unsigned colour);
+void nb_term_cb_text(void *ctx, int x, int y, const char *utf8, unsigned colour);
+int  nb_term_cb_text_w(void *ctx, const char *utf8);
+
+/* 回调的实现（模块通过宿主表调它们；也可以直接调） */
+/* all return a status (0 = ok) and write text output into `out`. */
 
 /* list a directory: one entry per line, "d name" / "- name  size" */
 int  nb_term_rt_ls(const char *path, char *out, unsigned cap);

@@ -15,6 +15,7 @@
 #include "nb_cfg.h"
 #include "nb_host.h"
 #include "nb_ime.h"
+#include "nb_term.h"
 
 /* ---------------------------------------------------------------------------
  * memory: the C heap
@@ -579,6 +580,37 @@ int nb_term_rt_run(const char *p, char *out, unsigned cap)
 {
 	(void)p; (void)out; (void)cap; return -1;
 }
+
+/* nbterm 模块在宿主上不存在，但「进/出终端页」的状态机要能测：
+ * open 假装成功，其余是空动作。 */
+int nb_term_rt_open(void) { return 0; }
+void nb_term_cb_fill(void *ctx, int x, int y, int w, int h, unsigned colour)
+{
+	(void)ctx; (void)x; (void)y; (void)w; (void)h; (void)colour;
+}
+void nb_term_cb_text(void *ctx, int x, int y, const char *s, unsigned colour)
+{
+	(void)ctx; (void)x; (void)y; (void)s; (void)colour;
+}
+int nb_term_cb_text_w(void *ctx, const char *s) { (void)ctx; (void)s; return 0; }
+void nb_term_rt_set_dir(const char *p) { (void)p; }
+void nb_term_rt_key(int what, int ch)
+{
+	(void)ch;
+	/* 宿主上没有 nbterm 模块，但 ESC 的含义要一致：退出终端页（模块里
+	 * 是它回调 host->leave 做的） */
+	if (what == 14)			/* NB_KEY_ESC */
+		nb_term_leave();
+}
+void nb_term_rt_exec(const char *cmd) { (void)cmd; }
+void nb_term_rt_draw(int x, int y, int w, int h, unsigned fg, unsigned bg)
+{
+	(void)x; (void)y; (void)w; (void)h; (void)fg; (void)bg;
+}
+const char *nb_term_rt_cwd(void) { return ""; }
+const char *nb_term_rt_prompt(void) { return "> "; }
+int nb_term_rt_repl(void) { return 0; }
+void nb_term_rt_mod_close(void) { }
 
 /* ---- the IME runtime: no dictionary on the host ------------------------- */
 int nb_ime_rt_open(void) { return -1; }

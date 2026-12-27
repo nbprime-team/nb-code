@@ -15,6 +15,21 @@
 #include <nbapp.h>
 #include <nbapp_diag.h>
 
+#include "nbterm.h"   /* nbterm 模块的 ABI（宿主表 + 入口序号） */
+
+static nb_lib g_tlib;
+static int g_tok;
+static int (*p_t_version)(void);
+static int (*p_t_bind)(const nbterm_host *);
+static void (*p_t_reset)(void);
+static void (*p_t_setdir)(const char *);
+static void (*p_t_key)(int, int);
+static void (*p_t_exec)(const char *);
+static void (*p_t_draw)(int, int, int, int, unsigned, unsigned);
+static const char *(*p_t_cwd)(void);
+static const char *(*p_t_prompt)(void);
+static int (*p_t_repl)(void);
+
 static void rt_copy(char *dst, unsigned cap, const char *src)
 {
 	unsigned i = 0;
@@ -346,4 +361,125 @@ void nb_term_rt_close(void)
 {
 	nb_term_rt_lua_release();
 	nb_term_rt_tcc_release();
+}
+
+/* ---- nbterm 模块的宿主回调 ---------------------------------------- */
+
+static int cb_list(void *ctx, const char *path, char *out, unsigned cap)
+{
+	(void)ctx;
+	return nb_term_rt_ls(path, out, cap);
+}
+
+static char *cb_slurp(void *ctx, const char *path, int *len)
+{
+	(void)ctx;
+	return nb_file_slurp(path, len, 0);
+}
+
+static void cb_release(void *ctx, void *p)
+{
+	(void)ctx;
+	nb_free(p);
+}
+
+static int cb_lua(void *ctx, const char *src, int is_expr, char *out, unsigned cap)
+{
+	(void)ctx;
+	return nb_term_rt_lua(src, is_expr, out, cap);
+}
+
+static void cb_lua_close(void *ctx)
+{
+	(void)ctx;
+	nb_term_rt_lua_release();
+}
+
+static int cb_tcc(void *ctx, const char *src, const char *out, const char *entry,
+		  char *msg, unsigned cap)
+{
+	(void)ctx;
+	return nb_term_rt_tcc(src, out, entry, msg, cap);
+}
+
+static void cb_tcc_close(void *ctx)
+{
+	(void)ctx;
+	nb_term_rt_tcc_release();
+}
+
+static int cb_elf(void *ctx, const char *path, char *out, unsigned cap)
+{
+	(void)ctx;
+	return nb_term_rt_run(path, out, cap);
+}
+
+static void cb_leave(void *ctx)
+{
+	(void)ctx;
+	nb_term_leave();
+}
+
+static nbterm_host g_nbterm_host = {
+	NBTERM_HOST_ABI, 0,
+	nb_term_cb_fill, nb_term_cb_text, nb_term_cb_text_w,
+	cb_list, cb_slurp, cb_release,
+	cb_lua, cb_lua_close, cb_tcc, cb_tcc_close, cb_elf,
+	cb_leave
+};
+
+/* ---- rt 入口（src/nb_term.c 调这些） ---- */
+
+int nb_term_rt_open(void)
+{
+	if (g_tok)
+		return 0;
+	if (nb_lib_open_req(&g_tlib, "nbterm.nbl", NBL_VER(1, 0)) != NB_LIB_OK)
+		return -1;
+	p_t_version = (int (*)(void))nb_lib_entry(&g_tlib, 0);
+	p_t_bind = (int (*)(const nbterm_host *))nb_lib_entry(&g_tlib, 1);
+	p_t_reset = (void (*)(void))nb_lib_entry(&g_tlib, 2);
+	p_t_setdir = (void (*)(const char *))nb_lib_entry(&g_tlib, 3);
+	p_t_key = (void (*)(int, int))nb_lib_entry(&g_tlib, 4);
+	p_t_exec = (void (*)(const char *))nb_lib_entry(&g_tlib, 5);
+	p_t_draw = (void (*)(int, int, int, int, unsigned, unsigned))nb_lib_entry(&g_tlib, 6);
+	p_t_cwd = (const char *(*)(void))nb_lib_entry(&g_tlib, 7);
+	p_t_prompt = (const char *(*)(void))nb_lib_entry(&g_tlib, 8);
+	p_t_repl = (int (*)(void))nb_lib_entry(&g_tlib, 9);
+	if (!p_t_bind || !p_t_key || !p_t_exec || !p_t_draw || !p_t_cwd ||
+	    !p_t_setdir) {
+		nb_lib_close(&g_tlib);
+		return -1;
+	}
+	if (p_t_bind(&g_nbterm_host) != 0) {
+		nb_lib_close(&g_tlib);
+		return -1;
+	}
+	if (p_t_reset)
+		p_t_reset();
+	g_tok = 1;
+	return 0;
+}
+
+void nb_term_rt_key(int what, int ch) { if (g_tok) p_t_key(what, ch); }
+void nb_term_rt_exec(const char *cmd) { if (g_tok && cmd) p_t_exec(cmd); }
+
+void nb_term_rt_draw(int x, int y, int w, int h, unsigned fg, unsigned bg)
+{
+	if (g_tok)
+		p_t_draw(x, y, w, h, fg, bg);
+}
+
+void nb_term_rt_set_dir(const char *path) { if (g_tok && path) p_t_setdir(path); }
+const char *nb_term_rt_cwd(void) { return g_tok ? p_t_cwd() : ""; }
+const char *nb_term_rt_prompt(void) { return g_tok ? p_t_prompt() : "> "; }
+int nb_term_rt_repl(void) { return g_tok ? p_t_repl() : 0; }
+
+void nb_term_rt_mod_close(void)
+{
+	if (!g_tok)
+		return;
+	nb_term_rt_close();		/* lua / tcc 模块先放掉 */
+	nb_lib_close(&g_tlib);
+	g_tok = 0;
 }

@@ -17,10 +17,10 @@ CORE_SRCS := src/nb_buffer.c src/nb_codec.c src/nb_font.c src/nb_highlight.c \
              src/nb_keymap.c src/nb_app.c src/nb_list.c src/nb_term.c src/nb_ime.c
 
 PORT_SRCS := port/nb_port_nbapp.c port/nb_file_nbapp.c port/nb_cfg_nbapp.c \
-             port/nb_term_rt.c port/nb_ime_rt.c port/nb_fontrt_rt.c port/nb_elfrun.c port/nbcode_font_data.c
+             port/nb_term_rt.c port/nb_term_cb.c port/nb_ime_rt.c port/nb_fontrt_rt.c port/nb_elfrun.c port/nbcode_font_data.c
 
 SRCS      := $(CORE_SRCS) $(PORT_SRCS)
-EXTRA_CFLAGS := -I src -I port
+EXTRA_CFLAGS := -I src -I port -I ../nb-package-index/src/libs/nbterm
 
 include $(SDK)/templates/nbapp.mk
 
