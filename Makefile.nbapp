@@ -34,8 +34,8 @@ $(DIR)/setting.json: setting.json | dir
 #   .PHONY + 每次重拷：目录的时间戳只在「里面加删文件」时变，改内容不会，
 #   于是 `$(DIR)/samples` 这种目录目标会一直判成「已最新」——改过的
 #   hello.c 就永远进不了包（踩过：示例文件还是旧的）。
-.PHONY: all copy_samples copy_include
-all: copy_samples copy_include
+.PHONY: all copy_samples
+all: copy_samples
 copy_samples: | dir
 	cp -a samples/. $(DIR)/samples/
 

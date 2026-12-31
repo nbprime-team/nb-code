@@ -254,18 +254,34 @@ int nb_term_rt_tcc(const char *src_path, const char *out_path,
 		}
 		for (i = 0; entry && entry[i] && k < (int)sizeof opts - 1; i++)
 			opts[k++] = entry[i];
-		/* 头文件随应用走：-I<app>\include（stdio.h / string.h / stdlib.h） */
+		/* 头文件和链接目标文件在同一个资源包 tcc-rt 里（PC 端 / 器端同一份）：
+		 *   C:\nbres\tcc-rt\1.0\inc            -> -I
+		 *   C:\nbres\tcc-rt\1.0\rt_*.o        -> 链接输入
+		 * 找不到资源包时退回 <app>\include（老布局）。 */
 		{
-			const char *ad = nb_app_dir();
-			const char *suf = " -I";
-			const char *inc = "\\include";
+			char ip[160];
+			int e, last = -1;
 
-			for (i = 0; suf[i] && k < (int)sizeof opts - 1; i++)
-				opts[k++] = suf[i];
-			for (i = 0; ad && ad[i] && k < (int)sizeof opts - 1; i++)
-				opts[k++] = ad[i];
-			for (i = 0; inc[i] && k < (int)sizeof opts - 1; i++)
-				opts[k++] = inc[i];
+			if (nb_res_path("tcc-rt", NBL_VER(1, 0), "inc\\stdio.h",
+					ip, (unsigned)sizeof ip)) {
+				for (e = 0; ip[e]; e++)
+					if (ip[e] == '\\') last = e;
+				if (last > 0) ip[last] = 0;
+				opts[k++] = ' '; opts[k++] = '-'; opts[k++] = 'I';
+				for (e = 0; ip[e] && k < (int)sizeof opts - 1; e++)
+					opts[k++] = ip[e];
+			} else {
+				const char *ad = nb_app_dir();
+				const char *suf = " -I";
+				const char *inc = "\\include";
+
+				for (i = 0; suf[i] && k < (int)sizeof opts - 1; i++)
+					opts[k++] = suf[i];
+				for (i = 0; ad && ad[i] && k < (int)sizeof opts - 1; i++)
+					opts[k++] = ad[i];
+				for (i = 0; inc[i] && k < (int)sizeof opts - 1; i++)
+					opts[k++] = inc[i];
+			}
 		}
 		opts[k] = 0;
 	}
