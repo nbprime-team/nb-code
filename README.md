@@ -1,5 +1,14 @@
 # nbCode -- a code editor for the HP Prime G1, written in C
 
+> ⚠️ **DeepSeek AI 生成 / 辅助创作（未人工审查）**
+
+> **中文速览** — nbCode 是 HP Prime G1 上的原生 C 代码编辑器：`nbCode.elf` 是
+> freestanding 的 ARMv5TE 映像，由 MicroPython 应用的 `main.py` 装载。
+> **怎么用**：§1 安装与运行、§2 键位（应用内按 `F6` 也能看到）、§3 设置；
+> **怎么构建**：§5（`make` / `make test`，需要 `arm-none-eabi-gcc`，`make dist`
+> 出发布包）；**从哪开始**：§7 目录结构、§8 测试、§9 来源；排障见 §6。
+> 许可：MIT，见 `LICENSE`。
+
 nbCode is a native code editor for the HP Prime G1 graphing calculator.  It is
 not a PPL program and not a Python program: **nbCode.elf** is a freestanding
 ARMv5TE binary that the calculator's MicroPython application loads into the
