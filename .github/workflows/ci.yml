@@ -1,0 +1,44 @@
+# AI 生成 / 辅助创作：DeepSeek V4.1 Flash（未人工审查）
+#
+# nbCode CI。两条线：
+#   * 主机侧（make test-strings / make test-host）：不需要计算器，也不需要
+#     交叉编译器，在 GitHub 的 ubuntu runner 上就是硬门禁；
+#   * ARM 侧（make test-emu）：要 arm-none-eabi-gcc 编出 nbCode.elf，再用
+#     tests/emu_arm2.py 把它跑起来。runner 上现装编译器，版本和本地
+#     toolchain/armtc 那份（约 4GB 的 .deb，不入库）不一致时可能失败，
+#     所以标了 continue-on-error —— 它不是门禁，只是「能跑就跑」。
+name: ci
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: 用户可见字符串里不许出现 F1..F6（make test-strings）
+        run: make test-strings
+
+      - name: 主机侧测试（make test-host，585 checks）
+        run: make test-host
+
+      - name: 安装 arm-none-eabi 交叉编译器（尽力而为）
+        continue-on-error: true
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gcc-arm-none-eabi
+
+      - name: 交叉构建 + 模拟器回归（make test-emu）
+        continue-on-error: true
+        run: make test-emu
