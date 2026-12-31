@@ -6,7 +6,7 @@
 # LCD 结构体 —— 那些由 nbapp SDK 提供（见 ../toolchain/sdk）。
 APP     := nbcode
 SDK     ?= ../toolchain
-ARENA   := 2097152
+ARENA   := 1572864
 LOG     ?= 0
 
 CORE_SRCS := src/nb_buffer.c src/nb_codec.c src/nb_font.c src/nb_highlight.c \

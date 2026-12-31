@@ -86,6 +86,23 @@ void nb_term_exec(const char *cmd)
 	nb_term_rt_exec(cmd);
 }
 
+/* 后缀比较不分大小写：真机的目录列表在没有长名（LFN）时给的是 8.3 短名
+ * （HELLO.C），nb_strcmp(dot, ".c") 就永远不相等 → "这个文件不能运行"。 */
+static int ext_is(const char *dot, const char *want)
+{
+	int i;
+
+	for (i = 0; want[i] || dot[i]; i++) {
+		char a = dot[i];
+
+		if (a >= 'A' && a <= 'Z')
+			a = (char)(a - 'A' + 'a');
+		if (a != want[i])
+			return 0;
+	}
+	return 1;
+}
+
 /* 运行一个文件：.c -> tcc 编译 + run；.lua -> lua；.elf -> run。
  * 进终端页、cwd 放到文件所在目录，命令像用户敲的一样执行。 */
 void nb_term_run_file(const char *path)
@@ -105,11 +122,11 @@ void nb_term_run_file(const char *path)
 	for (i = 0; base[i]; i++)
 		if (base[i] == '.')
 			dot = base + i;
-	if (dot && nb_strcmp(dot, ".c") == 0)
+	if (dot && ext_is(dot, ".c"))
 		kind = 1;
-	else if (dot && nb_strcmp(dot, ".lua") == 0)
+	else if (dot && ext_is(dot, ".lua"))
 		kind = 2;
-	else if (dot && nb_strcmp(dot, ".elf") == 0)
+	else if (dot && ext_is(dot, ".elf"))
 		kind = 3;
 	if (!kind) {
 		nb_ui_message("这个文件不能运行（.c / .lua / .elf）", 1);
