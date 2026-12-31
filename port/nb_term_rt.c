@@ -262,8 +262,16 @@ int nb_term_rt_tcc(const char *src_path, const char *out_path,
 			char ip[160];
 			int e, last = -1;
 
+			/* nb_res_path 只拼路径、不检查文件在不在：设备上没装带 inc/ 的
+			 * tcc-rt 时它会"成功"但目录不存在 → tcc 报找不到 stdio.h。
+			 * 所以真去 open 一下，打不开就走 <app>\include 的回退。 */
+			void *tf = NB_NULL;
+
 			if (nb_res_path("tcc-rt", NBL_VER(1, 0), "inc\\stdio.h",
-					ip, (unsigned)sizeof ip)) {
+					ip, (unsigned)sizeof ip))
+				tf = nb_open(ip, "rb");
+			if (tf) {
+				nb_close(tf);
 				for (e = 0; ip[e]; e++)
 					if (ip[e] == '\\') last = e;
 				if (last > 0) ip[last] = 0;
