@@ -27,6 +27,17 @@ jobs:
         with:
           python-version: "3.11"
 
+      # gen_font.py 在 tools/gen_font.py 比 port/nbcode_font_data.c 新时会
+      # 重生成字模，而 runner 上没有 Unifont .hex（字模已入库）。用缓存的
+      # hex 提供它，避免重建失败。
+      - name: 准备 Unifont 字库（仅供字模重生成）
+        run: |
+          if [ ! -f /usr/share/unifont/unifont.hex ]; then
+            curl -fsSL https://github.com/nbprime-team/toolchain/raw/main/sdk/platform/unifont-17.0.04.hex -o /tmp/unifont.hex
+            sudo mkdir -p /usr/share/unifont
+            sudo cp /tmp/unifont.hex /usr/share/unifont/unifont.hex
+          fi
+
       - name: 用户可见字符串里不许出现 F1..F6（make test-strings）
         run: make test-strings
 
