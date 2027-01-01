@@ -33,7 +33,7 @@ jobs:
       - name: 准备 Unifont 字库（仅供字模重生成）
         run: |
           if [ ! -f /usr/share/unifont/unifont.hex ]; then
-            curl -fsSL https://github.com/nbprime-team/toolchain/raw/main/sdk/platform/unifont-17.0.04.hex -o /tmp/unifont.hex
+            curl -fsSL https://github.com/nbprime-team/toolchain/raw/main/sdk/src/unifont/unifont-17.0.04.hex -o /tmp/unifont.hex
             sudo mkdir -p /usr/share/unifont
             sudo cp /tmp/unifont.hex /usr/share/unifont/unifont.hex
           fi
