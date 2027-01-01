@@ -1,9 +1,11 @@
 # nbCode —— HP Prime G1 的 C 代码编辑器
 
-> ⚠️ **AI 生成 / 辅助创作：DeepSeek V4.1 Flash（未人工审查）**
+> ⚠️ **AI 生成 / 辅助创作：DeepSeek V4.1 Flash（已人工审查）**
 
 nbCode 是 HP Prime G1 上的原生 C 代码编辑器（nbapp 应用）。单屏 40 列（中文 20 列）
 × 13 行，Unifont 字模编进镜像，不依赖外部资源。
+
+![nbCode 编辑器](images/nbcode.png)
 
 ## 功能
 
